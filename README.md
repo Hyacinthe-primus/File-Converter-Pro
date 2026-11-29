@@ -82,6 +82,8 @@ python src/main.py
 ```
 
 > Full developer docs in the **[For Developers](https://github.com/Hyacinthe-primus/File-Converter-Pro/wiki/For-Developers)** wiki page.
+>
+> Dev channel, side-by-side installs and `-Channel dev`: see **[DEV.md](DEV.md)**.
 
 ---
 

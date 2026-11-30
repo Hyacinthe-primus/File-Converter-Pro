@@ -444,9 +444,13 @@ class DocumentConverters:
             import openpyxl
             from reportlab.lib import colors
             from reportlab.lib.pagesizes import A4, landscape
-            from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
+            from reportlab.lib.styles import ParagraphStyle
+            from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
 
             wb = openpyxl.load_workbook(src, data_only=True)
+            doc = SimpleDocTemplate(dst, pagesize=landscape(A4))
+            cell_style = ParagraphStyle("cell", fontSize=8, leading=9)
+            header_style = ParagraphStyle("header", parent=cell_style, textColor=colors.whitesmoke)
             elements = []
             for sheet_name in wb.sheetnames:
                 ws = wb[sheet_name]
@@ -455,6 +459,18 @@ class DocumentConverters:
                     rows.append([str(c) if c is not None else "" for c in row])
                 if rows:
                     t = Table(rows)
+                    # A sheet wider than the page would be drawn past both edges:
+                    # wrap its cells into columns that fit the page instead
+                    if t.wrap(doc.width, doc.height)[0] > doc.width:
+                        n = max(len(r) for r in rows)
+                        t = Table(
+                            [
+                                [Paragraph(escape(c), header_style if i == 0 else cell_style) for c in r]
+                                for i, r in enumerate(rows)
+                            ],
+                            colWidths=[doc.width / n] * n,
+                            repeatRows=1,
+                        )
                     t.setStyle(
                         TableStyle(
                             [
@@ -468,7 +484,6 @@ class DocumentConverters:
                     elements.append(t)
 
             if elements:
-                doc = SimpleDocTemplate(dst, pagesize=landscape(A4))
                 doc.build(elements)
             wb.close()
             return True

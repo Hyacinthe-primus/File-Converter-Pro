@@ -147,6 +147,26 @@ def test_xlsx_to_pdf_falls_back_to_openpyxl(tmp_path, monkeypatch):
     _assert_pdf(tmp_path / "data.pdf")
 
 
+def test_xlsx_to_pdf_keeps_wide_sheets_on_the_page(tmp_path):
+    import fitz
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append([f"Column {i}" for i in range(1, 16)])
+    ws.append([f"value-{i:02d}-long-text" for i in range(1, 16)])
+    src = tmp_path / "wide.xlsx"
+    wb.save(src)
+
+    dst = tmp_path / "wide.pdf"
+    assert _engine()._xlsx_to_pdf(str(src), str(dst))
+    page = fitz.open(dst)[0]
+    words = page.get_text("words")
+    assert all(0 <= w[0] and w[2] <= page.rect.width for w in words)
+    text = page.get_text().replace("\n", "")
+    assert "value-01-long-text" in text and "value-15-long-text" in text
+
+
 def test_pptx_to_pdf_falls_back_to_native(tmp_path, monkeypatch):
     from pptx import Presentation
 

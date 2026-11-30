@@ -596,9 +596,22 @@ class DocumentConverters:
                 with zf.open("content.xml") as f:
                     content = f.read().decode("utf-8", errors="replace")
             rows = re.findall(r"<table:table-row[^>]*>(.*?)</table:table-row>", content, re.DOTALL)
+            # An empty cell is a self-closing <table:table-cell/>, and a run of equal
+            # cells is one cell with number-columns-repeated: both keep their columns
+            cell_re = re.compile(r"<table:table-cell([^>]*?)(?:/>|>(.*?)</table:table-cell>)", re.DOTALL)
             for row in rows:
-                cells = re.findall(r"<table:table-cell[^>]*>(.*?)</table:table-cell>", row, re.DOTALL)
-                ws.append([re.sub(r"<[^>]+>", "", c).strip() for c in cells])
+                values = []
+                for attrs, inner in cell_re.findall(row):
+                    number = re.search(r'office:value="([^"]+)"', attrs)
+                    if number and re.search(r'office:value-type="(?:float|percentage|currency)"', attrs):
+                        value = float(number.group(1))
+                    else:
+                        value = re.sub(r"<[^>]+>", "", inner).strip() or None
+                    repeat = re.search(r'table:number-columns-repeated="(\d+)"', attrs)
+                    values.extend([value] * (int(repeat.group(1)) if repeat else 1))
+                while values and values[-1] is None:
+                    values.pop()
+                ws.append(values)
             wb.save(dst)
             return True
         except Exception as e:

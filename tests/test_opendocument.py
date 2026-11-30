@@ -81,6 +81,28 @@ class TestOpenDocumentConversions:
         assert engine._ods_to_xlsx(src, dst) is True
         assert os.path.exists(dst)
 
+    def test_ods_native_fallback_keeps_empty_cells(self, tmp_dir):
+        import openpyxl
+
+        from converter.converters import AdvancedConverterEngine
+
+        src = os.path.join(tmp_dir, "people.ods")
+        dst = os.path.join(tmp_dir, "people.xlsx")
+        with zipfile.ZipFile(src, "w") as zf:
+            zf.writestr(
+                "content.xml",
+                "<table:table-row><table:table-cell><text:p>Alice</text:p></table:table-cell>"
+                "<table:table-cell/>"
+                "<table:table-cell><text:p>alice@example.com</text:p></table:table-cell>"
+                '<table:table-cell office:value-type="float" office:value="120"><text:p>120</text:p></table:table-cell>'
+                "</table:table-row>",
+            )
+
+        engine = AdvancedConverterEngine()
+        assert engine._ods_to_xlsx(src, dst) is True
+        row = next(openpyxl.load_workbook(dst).active.iter_rows(values_only=True))
+        assert row == ("Alice", None, "alice@example.com", 120)
+
     def test_odp_native_fallback(self, tmp_dir):
         from converter.converters import AdvancedConverterEngine
 

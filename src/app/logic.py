@@ -65,9 +65,10 @@ class AppLogicMixin(
         self.current_language = self.config.get("language", "fr")
         self.current_theme = self.config.get("custom_theme", None)
         if self.current_theme and self.current_theme not in ("dark", "light"):
-            from theme_manager import get_custom_theme_kind
+            from theme_manager import get_custom_theme_kind, get_theme_slot
 
-            self.dark_mode = get_custom_theme_kind(self.current_theme) == "dark"
+            slot = get_theme_slot(self.config, self.current_theme)
+            self.dark_mode = slot if slot is not None else (get_custom_theme_kind(self.current_theme) == "dark")
         elif self.config.get("use_system_theme", True):
             self.dark_mode = is_dark_mode_qt()
         else:

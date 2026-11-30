@@ -49,6 +49,8 @@ DEFAULT_CONFIG: dict = {
     "auto_save_configs": True,
     "separate_image_pdfs": False,
     "use_system_theme": True,
+    "theme_light_custom": None,
+    "theme_dark_custom": None,
     "image_to_icon_layer": "multi",
     "ocr_enabled": False,
     "ocr_orientation": "auto",

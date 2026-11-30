@@ -15,9 +15,9 @@ class ThemeLanguageMixin:
         self._toggle_theme_actual()
 
     def _toggle_theme_actual(self):
+        from theme_manager import resolve_theme_for_mode
+
         self.config["use_system_theme"] = False
-        self.config.pop("custom_theme", None)
-        self.config_manager.save_config(self.config)
         if self.dark_mode:
             self.dark_mode_timer_start = time.time()
         else:
@@ -27,7 +27,11 @@ class ThemeLanguageMixin:
                 self.dark_mode_timer_start = None
 
         self.dark_mode = not self.dark_mode
-        self.current_theme = "dark" if self.dark_mode else "light"
+        self.current_theme = resolve_theme_for_mode(self.config, self.dark_mode)
+        if self.current_theme in ("dark", "light"):
+            self.config.pop("custom_theme", None)
+        else:
+            self.config["custom_theme"] = self.current_theme
         self.apply_theme(self.dark_mode)
         self.theme_action.setText(
             "☀️ " + self.translate_text("light_mode") if self.dark_mode else "🌙 " + self.translate_text("dark_mode")

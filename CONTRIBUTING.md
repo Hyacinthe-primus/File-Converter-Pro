@@ -4,6 +4,14 @@ Thanks for taking the time to contribute! This project is maintained solo alongs
 
 ---
 
+## Branch workflow
+
+- **`dev`** is the integration branch. Open normal bug-fix, feature and translation PRs against **`dev`**.
+- **`main`** is the stable release branch. It only receives PRs from **`dev`** when a release is promoted.
+- If GitHub opens your PR against `main` by default, change the base branch to **`dev`** before submitting.
+
+---
+
 ## What you can contribute
 
 ### Translations *(easiest entry point)*
@@ -31,7 +39,7 @@ en-revisited.lang is an example file for reference. Use blank.lang as your start
 }
 ```
 
-Open an issue with your `.lang` file attached, or submit a pull request directly.
+Open an issue with your `.lang` file attached, or submit a pull request directly against `dev`.
 
 ---
 
@@ -59,7 +67,7 @@ Small bug fixes, typo corrections, minor UI tweaks, adding a missing format to a
 1. Fork the repo
 2. Make your changes (creating a branch is optional but recommended: `git checkout -b fix/my-fix`)
 3. Test on a **clean machine** if possible
-4. Open a pull request with a clear description of what changed and why
+4. Open a pull request **against `dev`** with a clear description of what changed and why
 
 **A few things to keep in mind:**
 

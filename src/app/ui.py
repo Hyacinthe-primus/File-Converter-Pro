@@ -1288,6 +1288,10 @@ class AppUIMixin(
             self._apply_achievements_btn_state()
             self.config_manager.save_config(self.config)
 
+            self.prune_history()
+            if self.history_dialog is not None and self.history_dialog.isVisible():
+                self.history_dialog.load_history()
+
             QMessageBox.information(
                 self, self.translate_text("success"), self.translate_text("settings_saved_successfully")
             )

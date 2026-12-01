@@ -65,9 +65,10 @@ class AppLogicMixin(
         self.current_language = self.config.get("language", "fr")
         self.current_theme = self.config.get("custom_theme", None)
         if self.current_theme and self.current_theme not in ("dark", "light"):
-            from theme_manager import get_custom_theme_kind
+            from theme_manager import get_custom_theme_kind, get_theme_slot
 
-            self.dark_mode = get_custom_theme_kind(self.current_theme) == "dark"
+            slot = get_theme_slot(self.config, self.current_theme)
+            self.dark_mode = slot if slot is not None else (get_custom_theme_kind(self.current_theme) == "dark")
         elif self.config.get("use_system_theme", True):
             self.dark_mode = is_dark_mode_qt()
         else:
@@ -103,6 +104,8 @@ class AppLogicMixin(
             self.adv_db_manager = AdvancedDatabaseManager()
         except Exception:
             pass
+
+        self.prune_history()
 
         self.achievement_system = AchievementSystem(self.config_manager)
         self.achievement_system.achievement_unlocked.connect(self.queue_achievement)
@@ -164,6 +167,30 @@ class AppLogicMixin(
             QTimer.singleShot(1500, self.show_dashboard)
 
         QTimer.singleShot(2000, self._check_donor_return)
+
+    def prune_history(self) -> None:
+        """Delete history rows older than the configured retention period.
+
+        Daily aggregates are intentionally kept for dashboard statistics.
+        """
+        raw_days = self.config.get("keep_history_days", 365)
+        try:
+            days = int(365 if raw_days is None else raw_days)
+        except (TypeError, ValueError):
+            days = 365
+        days = max(1, min(days, 3650))
+
+        managers = (("standard", self.db_manager), ("advanced", self.adv_db_manager))
+        for label, manager in managers:
+            if manager is None:
+                continue
+            try:
+                deleted = manager.prune_history(days)
+            except Exception as exc:
+                print(f"[HISTORY] Could not prune {label} history: {exc}")
+                continue
+            if deleted:
+                print(f"[HISTORY] Removed {deleted} {label} row(s) older than {days} days.")
 
     def _ensure_template_manager(self):
         """Initialize template_manager lazily and return it (or None on error)."""

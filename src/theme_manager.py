@@ -102,6 +102,45 @@ def get_custom_theme_kind(folder_name: str) -> str:
     return meta.kind if meta else "light"
 
 
+LIGHT_SLOT_KEY = "theme_light_custom"
+DARK_SLOT_KEY = "theme_dark_custom"
+
+
+def get_theme_slot(config: dict, folder_name: str | None) -> bool | None:
+    """Return the mode a custom theme is assigned to.
+
+    ``False`` means the light slot, ``True`` the dark slot and ``None`` that
+    the theme is not assigned. A theme assigned to both slots is treated as
+    unassigned so its metadata kind decides the mode when it is applied from
+    the theme list.
+    """
+    if not folder_name:
+        return None
+    light = config.get(LIGHT_SLOT_KEY)
+    dark = config.get(DARK_SLOT_KEY)
+    if folder_name == light and folder_name == dark:
+        return None
+    if folder_name == dark:
+        return True
+    if folder_name == light:
+        return False
+    return None
+
+
+def get_slot_theme(config: dict, dark: bool) -> str | None:
+    """Return the installed custom theme assigned to the light/dark slot."""
+    key = DARK_SLOT_KEY if dark else LIGHT_SLOT_KEY
+    name = config.get(key)
+    if name and name not in ("dark", "light") and (CUSTOM_THEMES_DIR / name).is_dir():
+        return name
+    return None
+
+
+def resolve_theme_for_mode(config: dict, dark: bool) -> str:
+    """Resolve the theme used by the menu toggle for the requested mode."""
+    return get_slot_theme(config, dark) or ("dark" if dark else "light")
+
+
 def get_dashboard_overrides(folder_name: str) -> dict[str, str]:
     theme_dir = CUSTOM_THEMES_DIR / folder_name
     if not theme_dir.is_dir():

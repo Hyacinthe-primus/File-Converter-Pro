@@ -34,6 +34,7 @@ from theme_manager import (
     get_builtin_themes,
     get_custom_themes,
     get_theme_display_name,
+    get_theme_slot,
     import_theme,
     remove_theme,
 )
@@ -624,6 +625,8 @@ class SettingsDialog(TranslationMixin, QDialog):
         list_layout.addWidget(self._theme_list)
         layout.addWidget(list_group)
 
+        layout.addWidget(self._build_theme_cycle_group())
+
         import_btn = QPushButton("📥 " + self.translate_text("theme_import_btn"))
         import_btn.setMinimumHeight(36)
         import_btn.setObjectName("SettingsImportBtn")
@@ -648,6 +651,87 @@ class SettingsDialog(TranslationMixin, QDialog):
         self._refresh_theme_list()
         return tab
 
+    def _build_theme_cycle_group(self) -> QGroupBox:
+        group = QGroupBox(self.translate_text("theme_cycle_group"))
+        group.setObjectName("SettingsGroup")
+        form = QFormLayout(group)
+        form.setVerticalSpacing(8)
+
+        self._theme_light_combo = QComboBox()
+        self._theme_dark_combo = QComboBox()
+
+        for combo, label_key, dark_slot in (
+            (self._theme_light_combo, "theme_cycle_light", False),
+            (self._theme_dark_combo, "theme_cycle_dark", True),
+        ):
+            combo.setMinimumWidth(190)
+            combo.currentIndexChanged.connect(
+                lambda _index, is_dark=dark_slot: self._on_theme_slot_changed(is_dark)
+            )
+            label = QLabel(self.translate_text(label_key))
+            label.setObjectName("SettingsLabel")
+            form.addRow(label, combo)
+
+        hint = QLabel(self.translate_text("theme_cycle_hint"))
+        hint.setWordWrap(True)
+        hint.setObjectName("SettingsHint")
+        form.addRow(hint)
+
+        self._refresh_theme_slot_combos()
+        return group
+
+    def _refresh_theme_slot_combos(self) -> None:
+        light_combo = getattr(self, "_theme_light_combo", None)
+        dark_combo = getattr(self, "_theme_dark_combo", None)
+        if light_combo is None or dark_combo is None:
+            return
+
+        custom = get_custom_themes()
+        for combo, key in (
+            (light_combo, "theme_light_custom"),
+            (dark_combo, "theme_dark_custom"),
+        ):
+            combo.blockSignals(True)
+            combo.clear()
+            combo.addItem(self.translate_text("theme_cycle_builtin"), "")
+            for meta in custom:
+                combo.addItem(meta.name, meta.folder_name)
+            current = self.config.get(key)
+            index = combo.findData(current) if current else 0
+            combo.setCurrentIndex(index if index >= 0 else 0)
+            combo.blockSignals(False)
+
+    def _on_theme_slot_changed(self, dark_slot: bool) -> None:
+        combo = self._theme_dark_combo if dark_slot else self._theme_light_combo
+        key = "theme_dark_custom" if dark_slot else "theme_light_custom"
+        folder = combo.currentData() or None
+
+        if folder:
+            self.config[key] = folder
+        else:
+            self.config.pop(key, None)
+        self.config["use_system_theme"] = False
+        if hasattr(self, "use_system_theme_checkbox"):
+            self.use_system_theme_checkbox.setChecked(False)
+
+        parent_app = self.parent()
+        if parent_app is None:
+            return
+
+        parent_app.config_manager.save_config(self.config)
+        if bool(getattr(parent_app, "dark_mode", False)) != dark_slot:
+            return
+
+        parent_app.current_theme = folder or ("dark" if dark_slot else "light")
+        if folder:
+            parent_app.config["custom_theme"] = folder
+        else:
+            parent_app.config.pop("custom_theme", None)
+        parent_app.apply_theme(dark_slot)
+        parent_app.update_texts()
+        self._refresh_theme_list()
+        self.apply_scrollbar_style()
+
     def _refresh_theme_list(self) -> None:
         while self._theme_inner_layout.count():
             item = self._theme_inner_layout.takeAt(0)
@@ -669,6 +753,7 @@ class SettingsDialog(TranslationMixin, QDialog):
             card = self._make_theme_card_custom(meta, current_theme)
             self._theme_inner_layout.addWidget(card)
 
+        self._refresh_theme_slot_combos()
         self._theme_inner_layout.addStretch()
 
     def _make_theme_card_builtins(self, name: str, current_theme: str) -> QFrame:
@@ -749,7 +834,7 @@ class SettingsDialog(TranslationMixin, QDialog):
 
         return card
 
-    def _apply_theme(self, theme_name: str) -> None:
+    def _apply_theme(self, theme_name: str, dark: bool | None = None) -> None:
         from theme_manager import get_custom_theme_kind
 
         parent_app = self.parent()
@@ -763,10 +848,13 @@ class SettingsDialog(TranslationMixin, QDialog):
             parent_app.config["custom_theme"] = theme_name
         parent_app.config["use_system_theme"] = False
 
-        if theme_name in ("dark", "light"):
+        if dark is not None:
+            is_dark = dark
+        elif theme_name in ("dark", "light"):
             is_dark = theme_name == "dark"
         else:
-            is_dark = get_custom_theme_kind(theme_name) == "dark"
+            slot = get_theme_slot(parent_app.config, theme_name)
+            is_dark = slot if slot is not None else (get_custom_theme_kind(theme_name) == "dark")
         parent_app.dark_mode = is_dark
         parent_app.config["dark_mode"] = is_dark
 
@@ -825,12 +913,20 @@ class SettingsDialog(TranslationMixin, QDialog):
         ok, result = remove_theme(folder_name)
         if ok:
             parent_app = self.parent()
-            if parent_app and getattr(parent_app, "current_theme", None) == folder_name:
-                parent_app.current_theme = "light"
-                parent_app.config.pop("custom_theme", None)
-                parent_app.config_manager.save_config(parent_app.config)
-                parent_app.dark_mode = False
-                parent_app.apply_theme(False)
+            if parent_app:
+                changed = False
+                for key in ("theme_light_custom", "theme_dark_custom"):
+                    if parent_app.config.get(key) == folder_name:
+                        parent_app.config.pop(key, None)
+                        changed = True
+                if getattr(parent_app, "current_theme", None) == folder_name:
+                    parent_app.current_theme = "light"
+                    parent_app.config.pop("custom_theme", None)
+                    parent_app.dark_mode = False
+                    parent_app.apply_theme(False)
+                    changed = True
+                if changed:
+                    parent_app.config_manager.save_config(parent_app.config)
             QMessageBox.information(
                 self,
                 self.translate_text("theme_removed"),
@@ -950,6 +1046,11 @@ class SettingsDialog(TranslationMixin, QDialog):
         self.auto_save_configs_check.setChecked(True)
         self.separate_image_pdfs_checkbox.setChecked(False)
         self.use_system_theme_checkbox.setChecked(True)
+        for combo in (getattr(self, "_theme_light_combo", None), getattr(self, "_theme_dark_combo", None)):
+            if combo is not None:
+                combo.blockSignals(True)
+                combo.setCurrentIndex(0)
+                combo.blockSignals(False)
         self.ocr_orientation_custom_input.clear()
         self._set_ocr_orientation_combo("auto")
 
@@ -1271,6 +1372,8 @@ class SettingsDialog(TranslationMixin, QDialog):
             "auto_save_configs": self.auto_save_configs_check.isChecked(),
             "separate_image_pdfs": self.separate_image_pdfs_checkbox.isChecked(),
             "use_system_theme": self.use_system_theme_checkbox.isChecked(),
+            "theme_light_custom": self._theme_light_combo.currentData() or None,
+            "theme_dark_custom": self._theme_dark_combo.currentData() or None,
             "ocr_orientation": self._ocr_orientation_combo_value(),
         }
 

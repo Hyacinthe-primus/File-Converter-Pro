@@ -170,6 +170,22 @@ class DatabaseManager:
 
         conn.commit()
 
+    def prune_history(self, days: int = 365) -> int:
+        """Delete detailed conversions older than *days* days.
+
+        Daily aggregates are kept so dashboard statistics survive history
+        retention. Returns the number of deleted rows.
+        """
+        days = max(1, int(days))
+        cursor = self._conn.cursor()
+        cursor.execute(
+            "DELETE FROM conversion_history WHERE timestamp < datetime('now', ?)",
+            (f"-{days} days",),
+        )
+        deleted = cursor.rowcount
+        self._conn.commit()
+        return deleted
+
     def get_conversion_history(
         self,
         limit=100,

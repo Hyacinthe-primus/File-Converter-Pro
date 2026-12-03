@@ -50,9 +50,11 @@ class ImageConverters:
                 return psd.composite()
             except Exception:
                 pass
-        from PIL import Image
+        from PIL import Image, ImageOps
 
-        return Image.open(src)
+        # Phone photos store landscape pixels plus an EXIF Orientation tag.
+        # The tag is not written to the output, so apply it to the pixels.
+        return ImageOps.exif_transpose(Image.open(src))
 
     def _image_convert(self, src: str, dst: str, conversion_type: str) -> bool:
         try:

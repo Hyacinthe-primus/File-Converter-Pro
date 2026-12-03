@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import json
+import os
 import re
 import subprocess
 import zipfile
@@ -25,6 +27,34 @@ def _read_text_file(path: str) -> str:
         except UnicodeDecodeError:
             pass
     return raw.decode("latin-1")
+
+
+# TrueType fonts that cover Latin, Greek and Cyrillic. reportlab's built-in
+# Helvetica only has Latin-1, so anything else prints as black boxes.
+_UNICODE_FONT_CANDIDATES = (
+    Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / "arial.ttf",
+    Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
+    Path("/Library/Fonts/Arial.ttf"),
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+    Path("/usr/share/fonts/TTF/DejaVuSans.ttf"),
+    Path("/usr/share/fonts/dejavu/DejaVuSans.ttf"),
+)
+
+
+@functools.cache
+def _pdf_text_font() -> str:
+    """Register a system TrueType font with reportlab once; fall back to Helvetica."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    for path in _UNICODE_FONT_CANDIDATES:
+        if path.is_file():
+            try:
+                pdfmetrics.registerFont(TTFont("FCPText", str(path)))
+                return "FCPText"
+            except Exception as e:
+                print(f"[pdf font] {path}: {e}")
+    return "Helvetica"
 
 
 _MD_HTML_STYLE = """
@@ -156,15 +186,16 @@ class DocumentConverters:
             width, height = A4
             margin = 40
             y = height - margin
-            c.setFont("Helvetica", 11)
+            font = _pdf_text_font()
+            c.setFont(font, 11)
 
             with io.StringIO(_read_text_file(src)) as text_stream:
                 for line in text_stream:
-                    wrapped = simpleSplit(line.rstrip(), "Helvetica", 11, width - 2 * margin)
+                    wrapped = simpleSplit(line.rstrip(), font, 11, width - 2 * margin)
                     for wl in wrapped:
                         if y < margin:
                             c.showPage()
-                            c.setFont("Helvetica", 11)
+                            c.setFont(font, 11)
                             y = height - margin
                         c.drawString(margin, y, wl)
                         y -= 14

@@ -55,6 +55,23 @@ class TestTxtToPdf:
         result = engine.convert("txt_to_pdf", src, tmp_dir)
         assert result.success or os.path.exists(dst)
 
+    def test_txt_to_pdf_keeps_cyrillic_and_greek(self, tmp_dir):
+        fitz = pytest.importorskip("fitz")
+        from converter.converters import AdvancedConverterEngine
+        from converter.mixins.document_converters import _pdf_text_font
+
+        if _pdf_text_font() == "Helvetica":
+            pytest.skip("no Unicode TrueType font on this machine")
+        src = os.path.join(tmp_dir, "ru.txt")
+        dst = os.path.join(tmp_dir, "ru.pdf")
+        _write_text(src, "Привет, мир!\nΚαλημέρα κόσμε\n")
+        engine = AdvancedConverterEngine()
+        engine.convert("txt_to_pdf", src, tmp_dir)
+        with fitz.open(dst) as pdf:
+            text = pdf[0].get_text()
+        assert "Привет, мир!" in text
+        assert "Καλημέρα κόσμε" in text
+
 
 class TestCsvJson:
     def test_csv_to_json(self, tmp_dir):

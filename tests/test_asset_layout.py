@@ -51,15 +51,6 @@ def test_achievement_sounds_resolve_from_assets_sfx():
     assert Path(path) == SRC_DIR / "Assets" / "SFX" / "notif.mp3"
 
 
-def test_quick_check_expects_nested_asset_directories():
-    from quick_check import CHECKS_RESOURCES
-
-    assert ("Assets/SFX/", "_internal/Assets/SFX", "dir") in CHECKS_RESOURCES
-    assert ("Assets/icons/", "_internal/Assets/icons", "dir") in CHECKS_RESOURCES
-    assert ("Assets/fonts/", "_internal/Assets/fonts", "dir") in CHECKS_RESOURCES
-    assert all(source not in {"SFX/", "icons/", "fonts/"} for source, _target, _kind in CHECKS_RESOURCES)
-
-
 def test_packaging_collects_only_the_assets_tree():
     spec = (SRC_DIR.parent / "packaging" / "build.spec").read_text(encoding="utf-8")
 

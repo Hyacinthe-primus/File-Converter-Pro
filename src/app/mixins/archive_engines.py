@@ -806,6 +806,24 @@ class ArchiveEnginesMixin:
             traceback.print_exc()
             return False
 
+    def create_structured_tar_archive(self, archive_path, folders, additional_files, archive_format):
+        import tarfile
+
+        mode = "w:gz" if archive_format in ["TAR.GZ", self.translate_text("tar_gz")] else "w"
+        try:
+            os.makedirs(os.path.dirname(archive_path), exist_ok=True)
+            with tarfile.open(archive_path, mode) as tar:
+                for folder in folders:
+                    tar.add(folder, arcname=Path(folder).name)
+                for file_path in additional_files:
+                    if os.path.exists(file_path):
+                        tar.add(file_path, arcname=Path(file_path).name)
+            print(f"[SUCCESS] Structured TAR archive created: {archive_path}")
+            return True
+        except Exception as e:
+            print(f"[ERROR] Error creating structured TAR: {e}")
+            return False
+
     def create_tar_archive(self, archive_path, files_to_compress, archive_format, compression_level):
         import tarfile
 

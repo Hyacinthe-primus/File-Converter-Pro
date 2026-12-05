@@ -406,23 +406,7 @@ class CompressionMixin(ArchiveEnginesMixin):
                     archive_path, folders, additional_files, compression_level, password, split_size
                 )
             else:
-                all_files = []
-                for folder in folders:
-                    for root, _dirs, files in os.walk(folder):
-                        for file in files:
-                            all_files.append(os.path.join(root, file))
-
-                all_files.extend(additional_files)
-                success = self.process_compression(
-                    all_files,
-                    output_dir,
-                    archive_name,
-                    archive_format,
-                    compression_level,
-                    password,
-                    delete_originals,
-                    split_size,
-                )
+                success = self.create_structured_tar_archive(archive_path, folders, additional_files, archive_format)
 
             self.show_progress(False)
 

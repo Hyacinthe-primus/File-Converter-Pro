@@ -156,3 +156,25 @@ class TestTarArchive:
         result = mixin.create_tar_archive(archive, files, "TAR.GZ", "Normal")
         assert result is True
         assert os.path.exists(archive)
+
+    def test_structured_tar_keeps_folders(self, tmp_dir):
+        import tarfile
+
+        from app.mixins.compression import CompressionMixin
+
+        mixin = CompressionMixin()
+        mixin.translate_text = lambda x: x
+
+        photos = os.path.join(tmp_dir, "Photos")
+        for year in ("2023", "2024"):
+            os.makedirs(os.path.join(photos, year))
+            with open(os.path.join(photos, year, "IMG_0001.JPG"), "w") as f:
+                f.write(year)
+
+        archive = os.path.join(tmp_dir, "out", "photos.tar.gz")
+        assert mixin.create_structured_tar_archive(archive, [photos], [], "TAR.GZ") is True
+
+        with tarfile.open(archive) as tar:
+            names = tar.getnames()
+        assert "Photos/2023/IMG_0001.JPG" in names
+        assert "Photos/2024/IMG_0001.JPG" in names

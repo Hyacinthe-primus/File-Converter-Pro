@@ -41,10 +41,12 @@ class MediaConverters:
         }
 
         VIDEO_PRESETS = {
-            "mp4": ["-codec:v", "libx264", "-crf", "23", "-codec:a", "aac"],
+            # yuv420p keeps H.264 at 8-bit: from a 10-bit source (phone HEVC)
+            # libx264 would otherwise write High 10, which most players can't open.
+            "mp4": ["-codec:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p", "-codec:a", "aac"],
             "webm": ["-codec:v", "libvpx-vp9", "-crf", "30", "-codec:a", "libopus"],
-            "mkv": ["-codec:v", "libx264", "-crf", "23", "-codec:a", "aac"],
-            "mov": ["-codec:v", "libx264", "-crf", "23", "-codec:a", "aac"],
+            "mkv": ["-codec:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p", "-codec:a", "aac"],
+            "mov": ["-codec:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p", "-codec:a", "aac"],
             "avi": ["-codec:v", "libxvid", "-qscale:v", "4", "-codec:a", "libmp3lame"],
         }
 

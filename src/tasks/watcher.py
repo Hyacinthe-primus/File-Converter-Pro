@@ -24,7 +24,7 @@ except ImportError:
         tomllib = None
 
 try:
-    from watchdog.events import FileCreatedEvent, FileSystemEventHandler
+    from watchdog.events import FileCreatedEvent, FileMovedEvent, FileSystemEventHandler
     from watchdog.observers import Observer
 
     WATCHDOG_AVAILABLE = True
@@ -662,7 +662,7 @@ def _save_merge_state(output_dir: str, action: str, files: list[str], output_pat
 
 class _FolderEventHandler(FileSystemEventHandler):
     """
-    Handles file-created events for a single watched folder config.
+    Handles file-created and file-moved events for a single watched folder config.
 
     1-to-1 conversions are dispatched immediately after the file is ready.
     Merge operations are debounced: a short timer is (re)started each time a
@@ -682,7 +682,20 @@ class _FolderEventHandler(FileSystemEventHandler):
     def on_created(self, event: FileCreatedEvent):
         if event.is_directory:
             return
-        src = event.src_path
+        self._handle(event.src_path)
+
+    def on_moved(self, event: FileMovedEvent):
+        # Browsers and many apps write to a temporary name and rename the file
+        # when it's complete; the finished file only shows up as a move.
+        if event.is_directory:
+            return
+        dest = Path(event.dest_path)
+        watched = Path(self.config["path"])
+        inside = dest.parent == watched or (self.config["recursive"] and watched in dest.parents)
+        if inside:
+            self._handle(str(dest))
+
+    def _handle(self, src: str) -> None:
         if _is_temp_file(src):
             return
         with self._lock:

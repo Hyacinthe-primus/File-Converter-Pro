@@ -37,14 +37,31 @@ class MediaConverters:
             "aac": ["-codec:a", "aac", "-b:a", "192k"],
             "ogg": ["-codec:a", "libvorbis", "-q:a", "4"],
             "flac": ["-codec:a", "flac"],
-            "m4a": ["-codec:a", "aac", "-b:a", "192k"],
+            # Keep embedded album art as cover art; without this ffmpeg tries
+            # to encode it as an H.264 video stream, which .m4a refuses.
+            "m4a": ["-codec:a", "aac", "-b:a", "192k", "-codec:v", "copy", "-disposition:v:0", "attached_pic"],
         }
 
+        h264_8bit = [
+            # yuv420p keeps H.264 at 8-bit: from a 10-bit source (phone HEVC)
+            # libx264 would otherwise write High 10, which most players can't open.
+            "-codec:v",
+            "libx264",
+            "-crf",
+            "23",
+            "-pix_fmt",
+            "yuv420p",
+            # H.264 4:2:0 needs even dimensions; trim one pixel off odd inputs.
+            "-vf",
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            "-codec:a",
+            "aac",
+        ]
         VIDEO_PRESETS = {
-            "mp4": ["-codec:v", "libx264", "-crf", "23", "-codec:a", "aac"],
+            "mp4": h264_8bit,
             "webm": ["-codec:v", "libvpx-vp9", "-crf", "30", "-codec:a", "libopus"],
-            "mkv": ["-codec:v", "libx264", "-crf", "23", "-codec:a", "aac"],
-            "mov": ["-codec:v", "libx264", "-crf", "23", "-codec:a", "aac"],
+            "mkv": h264_8bit,
+            "mov": h264_8bit,
             "avi": ["-codec:v", "libxvid", "-qscale:v", "4", "-codec:a", "libmp3lame"],
         }
 

@@ -37,7 +37,9 @@ class MediaConverters:
             "aac": ["-codec:a", "aac", "-b:a", "192k"],
             "ogg": ["-codec:a", "libvorbis", "-q:a", "4"],
             "flac": ["-codec:a", "flac"],
-            "m4a": ["-codec:a", "aac", "-b:a", "192k"],
+            # Keep embedded album art as cover art; without this ffmpeg tries
+            # to encode it as an H.264 video stream, which .m4a refuses.
+            "m4a": ["-codec:a", "aac", "-b:a", "192k", "-codec:v", "copy", "-disposition:v:0", "attached_pic"],
         }
 
         VIDEO_PRESETS = {

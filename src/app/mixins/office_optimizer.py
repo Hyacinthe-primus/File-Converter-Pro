@@ -10,16 +10,28 @@ def _has_transparency(img) -> bool:
     return any(band.lower() == "a" for band in img.getbands()) or "transparency" in img.info
 
 
+def _report(progress_callback, percent: int) -> None:
+    if progress_callback:
+        try:
+            progress_callback(percent)
+        except Exception:
+            pass
+
+
 class OfficeDocOptimizerMixin:
     """Word/PowerPoint/Excel optimization methods."""
 
-    def optimize_word_file(self, word_path, output_path, compression_level, remove_metadata, compress_images):
+    def optimize_word_file(
+        self, word_path, output_path, compression_level, remove_metadata, compress_images, progress_callback=None
+    ):
         try:
             import io as _io
 
             from docx import Document
 
+            _report(progress_callback, 5)
             doc = Document(word_path)
+            _report(progress_callback, 20)
             if compress_images:
                 quality_map = {"high": 85, "normal": 75, "very_reduced": 55}
                 jpeg_quality = quality_map.get(compression_level, 75)
@@ -53,6 +65,7 @@ class OfficeDocOptimizerMixin:
                                 pass
                 except ImportError:
                     pass
+            _report(progress_callback, 60)
             if remove_metadata:
                 doc.core_properties.title = ""
                 doc.core_properties.author = ""
@@ -60,19 +73,25 @@ class OfficeDocOptimizerMixin:
                 doc.core_properties.keywords = ""
                 doc.core_properties.comments = ""
                 doc.core_properties.last_modified_by = ""
+            _report(progress_callback, 85)
             doc.save(output_path)
+            _report(progress_callback, 100)
             return True
         except Exception as e:
             print(f"Word optimization error {word_path}: {e}")
             return False
 
-    def optimize_powerpoint_file(self, ppt_path, output_path, compression_level, remove_metadata, compress_images):
+    def optimize_powerpoint_file(
+        self, ppt_path, output_path, compression_level, remove_metadata, compress_images, progress_callback=None
+    ):
         try:
             import io
 
             from pptx import Presentation
 
+            _report(progress_callback, 5)
             prs = Presentation(ppt_path)
+            _report(progress_callback, 20)
             slides_to_remove = [i for i, slide in enumerate(prs.slides) if not slide.shapes]
             # python-pptx has no public API to delete a slide; removing its
             # entry from the slide ID list (the documented workaround) is
@@ -80,6 +99,7 @@ class OfficeDocOptimizerMixin:
             xml_slides = prs.slides._sldIdLst
             for i in reversed(slides_to_remove):
                 xml_slides.remove(xml_slides[i])
+            _report(progress_callback, 30)
             if compress_images:
                 quality_map = {"high": 85, "normal": 75, "very_reduced": 55}
                 jpeg_quality = quality_map.get(compression_level, 75)
@@ -110,6 +130,7 @@ class OfficeDocOptimizerMixin:
                                     pass
                 except ImportError:
                     pass
+            _report(progress_callback, 70)
             if remove_metadata:
                 prs.core_properties.title = ""
                 prs.core_properties.author = ""
@@ -117,17 +138,23 @@ class OfficeDocOptimizerMixin:
                 prs.core_properties.keywords = ""
                 prs.core_properties.comments = ""
                 prs.core_properties.last_modified_by = ""
+            _report(progress_callback, 85)
             prs.save(output_path)
+            _report(progress_callback, 100)
             return True
         except Exception as e:
             print(f"PowerPoint optimization error {ppt_path}: {e}")
             return False
 
-    def optimize_excel_file(self, xlsx_path, output_path, compression_level, remove_metadata):
+    def optimize_excel_file(
+        self, xlsx_path, output_path, compression_level, remove_metadata, progress_callback=None
+    ):
         try:
             import openpyxl
 
+            _report(progress_callback, 5)
             wb = openpyxl.load_workbook(xlsx_path)
+            _report(progress_callback, 20)
             if remove_metadata:
                 wb.properties.title = ""
                 wb.properties.creator = ""
@@ -149,7 +176,9 @@ class OfficeDocOptimizerMixin:
                 # the last one even if it's "empty".
                 if len(wb.sheetnames) > 1:
                     del wb[name]
+            _report(progress_callback, 80)
             wb.save(output_path)
+            _report(progress_callback, 100)
             return True
         except Exception as e:
             print(f"Excel optimization error {xlsx_path}: {e}")

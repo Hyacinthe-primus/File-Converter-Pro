@@ -234,6 +234,7 @@ def _merge_pdfs(
     cancel_event: threading.Event | None = None,
     *,
     dst_path: str | None = None,
+    progress_cb=None,
 ) -> str:
     _raise_if_cancelled(cancel_event)
     ordered_files = _sort_files(files, order)
@@ -247,12 +248,18 @@ def _merge_pdfs(
 
         writer = PdfWriter()
         try:
-            for f in ordered_files:
+            for i, f in enumerate(ordered_files):
                 _raise_if_cancelled(cancel_event)
                 writer.append(f)
+                if progress_cb:
+                    progress_cb(int((i + 1) / len(ordered_files) * 85))
             _raise_if_cancelled(cancel_event)
+            if progress_cb:
+                progress_cb(90)
             with open(target, "wb") as handle:
                 writer.write(handle)
+            if progress_cb:
+                progress_cb(95)
         finally:
             writer.close()
         return True
@@ -265,6 +272,8 @@ def _merge_pdfs(
         "PDF",
         reserved=dst_path is None,
     )
+    if progress_cb:
+        progress_cb(100)
     return out
 
 
@@ -281,6 +290,7 @@ def _merge_docx(
     cancel_event: threading.Event | None = None,
     *,
     dst_path: str | None = None,
+    progress_cb=None,
 ) -> str:
     _raise_if_cancelled(cancel_event)
     if any(Path(f).suffix.lower() == ".doc" for f in files):
@@ -299,8 +309,10 @@ def _merge_docx(
 
         merged = Document(ordered_files[0])
         composer = Composer(merged)
+        if progress_cb:
+            progress_cb(5)
 
-        for f in ordered_files[1:]:
+        for i, f in enumerate(ordered_files[1:], start=1):
             _raise_if_cancelled(cancel_event)
             doc = Document(f)
             p = OxmlElement("w:p")
@@ -311,9 +323,15 @@ def _merge_docx(
             p.append(r)
             doc.element.body.insert(0, p)
             composer.append(doc)
+            if progress_cb:
+                progress_cb(int((i + 1) / len(ordered_files) * 85))
 
         _raise_if_cancelled(cancel_event)
+        if progress_cb:
+            progress_cb(90)
         composer.save(target)
+        if progress_cb:
+            progress_cb(95)
         return True
 
     _commit_merge(
@@ -324,6 +342,8 @@ def _merge_docx(
         "Word",
         reserved=dst_path is None,
     )
+    if progress_cb:
+        progress_cb(100)
     return out
 
 

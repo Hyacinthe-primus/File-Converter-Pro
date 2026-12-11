@@ -6,15 +6,24 @@ import os
 from pathlib import Path
 
 
+def _report(progress_callback, percent: int) -> None:
+    if progress_callback:
+        try:
+            progress_callback(percent)
+        except Exception:
+            pass
+
+
 class ImageOptimizerMixin:
     """Image optimization methods."""
 
-    def optimize_image_file(self, img_path, output_path, quality_level):
+    def optimize_image_file(self, img_path, output_path, quality_level, progress_callback=None):
         try:
             import shutil
 
             from PIL import Image as PILImage
 
+            _report(progress_callback, 5)
             quality_map = {0: 85, 1: 75, 2: 55}
             quality = quality_map.get(quality_level, 75)
             # Long-edge cap per tier. This is the main size lever for photos
@@ -49,6 +58,7 @@ class ImageOptimizerMixin:
             tmp_output = output_path + ".opt_tmp"
 
             with PILImage.open(img_path) as img:
+                _report(progress_callback, 20)
                 exif_data = None
                 try:
                     exif_data = img.info.get("exif")
@@ -85,7 +95,8 @@ class ImageOptimizerMixin:
                     else:
                         frame.save(tmp_output, format=fmt_out)
 
-            # Never hand back a file that isn't actually smaller — mirrors
+            _report(progress_callback, 90)
+            # Never hand back a file that isn't actually smaller - mirrors
             # the size guard every other optimizer in this file already has.
             if os.path.exists(tmp_output) and os.path.getsize(tmp_output) < original_size:
                 shutil.move(tmp_output, output_path)
@@ -94,8 +105,9 @@ class ImageOptimizerMixin:
                     os.remove(tmp_output)
                 if os.path.abspath(output_path) != os.path.abspath(img_path):
                     shutil.copy2(img_path, output_path)
-                # else: in-place mode — original bytes at output_path were
+                # else: in-place mode - original bytes at output_path were
                 # never touched, nothing to do.
+            _report(progress_callback, 100)
             return True
         except Exception as e:
             print(f"Image optimization error {img_path}: {e}")

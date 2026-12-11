@@ -142,6 +142,8 @@ SHARED_HIDDEN = [
     *_odf_hidden,
     *_vtracer_hidden,
 
+    'ffmpeg_progress',
+
     'cryptography.hazmat.primitives.kdf.pbkdf2',
     'cryptography.hazmat.primitives.hashes',
     'cryptography.hazmat.backends',

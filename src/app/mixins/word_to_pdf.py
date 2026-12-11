@@ -143,7 +143,10 @@ class WordToPdfMixin:
             return
 
         message = self.translate_text("conversion_word_to_pdf").format(len(word_files))
-        self.show_progress(True, message)
+        if len(word_files) == 1 and hasattr(self, "show_busy_progress"):
+            self.show_busy_progress(message)
+        else:
+            self.show_progress(True, message)
         self._set_ui_enabled(False)
 
         _options = options

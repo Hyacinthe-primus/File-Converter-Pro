@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 from converter.helpers import BackupError, prepare_operation_backups
+from progress_utils import update_progress
 from templates import semantic_keys as sk
 from utils.pdf_text import build_text_only_engines, convert_pdf_text_to_docx
 
@@ -309,7 +310,7 @@ class PdfToWordMixin:
                 failed_files.append(error_msg)
                 print(f"Decryption error {pdf_file}: {e}")
 
-            self.progress_bar.setValue(int((i + 1) / len(pdf_files) * 100))
+            update_progress(self, int((i + 1) / len(pdf_files) * 100))
 
         self.show_progress(False)
 
@@ -800,7 +801,10 @@ class PdfToWordMixin:
 
     def _start_pdf_to_word_worker(self, pdf_files, output_dir, mode):
         message = self.translate_text("conversion_pdf_to_word").format(len(pdf_files))
-        self.show_progress(True, message)
+        if len(pdf_files) == 1 and hasattr(self, "show_busy_progress"):
+            self.show_busy_progress(message)
+        else:
+            self.show_progress(True, message)
         self._set_ui_enabled(False)
         self._pdf_to_word_cancel_event = threading.Event()
 

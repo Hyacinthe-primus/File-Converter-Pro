@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QMessageBox
 
 from converter.helpers import BackupError, prepare_operation_backups
+from progress_utils import update_progress
 from templates import semantic_keys as sk
 
 
@@ -158,6 +159,7 @@ class PdfOperationsMixin:
                 os.path.dirname(output_file),
                 "none",
                 dst_path=output_file,
+                progress_cb=lambda pct: update_progress(self, pct),
             )
 
             conversion_time = (datetime.now() - start_time).total_seconds()
@@ -254,6 +256,7 @@ class PdfOperationsMixin:
                 os.path.dirname(output_file),
                 "none",
                 dst_path=output_file,
+                progress_cb=lambda pct: update_progress(self, pct),
             )
             self.show_progress(False)
             if self.config.get("enable_system_notifications", True):
@@ -345,6 +348,17 @@ class PdfOperationsMixin:
         base_name = Path(pdf_path).stem
         success_count = 0
 
+        expected_outputs = 1
+        if method == 0:
+            interval = max(1, dialog.page_interval.value())
+            expected_outputs = max(1, (total_pages + interval - 1) // interval)
+        elif method == 1:
+            expected_outputs = max(1, total_pages)
+
+        if not silent:
+            self.show_progress(True, self.translate_text("pdf_split"))
+            update_progress(self, 0)
+
         try:
             if method == 0:
                 interval = dialog.page_interval.value()
@@ -356,6 +370,7 @@ class PdfOperationsMixin:
                     new_pdf.save(output_file)
                     new_pdf.close()
                     success_count += 1
+                    update_progress(self, int(success_count / expected_outputs * 100))
             elif method == 1:
                 for i in range(total_pages):
                     output_file = os.path.join(output_dir, f"{base_name}_page_{i+1}.pdf")
@@ -364,6 +379,7 @@ class PdfOperationsMixin:
                     new_pdf.save(output_file)
                     new_pdf.close()
                     success_count += 1
+                    update_progress(self, int(success_count / expected_outputs * 100))
             elif method == 2:
                 start_page = dialog.start_page.value() - 1
                 end_page = dialog.end_page.value()
@@ -373,6 +389,7 @@ class PdfOperationsMixin:
                 new_pdf.save(output_file)
                 new_pdf.close()
                 success_count = 1
+                update_progress(self, 100)
 
             pdf_document.close()
             self.achievement_system.record_pdf_split(total_pages)
@@ -391,6 +408,9 @@ class PdfOperationsMixin:
         except Exception as e:
             QMessageBox.critical(self, self.translate_text("error"),
                                  self.translate_text("split_error").format(error=str(e)))
+        finally:
+            if not silent:
+                self.show_progress(False)
 
     def protect_pdf(self):
         selected_items = self.files_list_widget.selectedItems()
@@ -473,7 +493,7 @@ class PdfOperationsMixin:
                     permissions["allow_modifications"],
                 )
                 success_count += 1
-                self.progress_bar.setValue(int((i + 1) / len(pdf_files) * 100))
+                update_progress(self, int((i + 1) / len(pdf_files) * 100))
             except Exception as e:
                 print(f"Protection error {pdf_file}: {e}")
 

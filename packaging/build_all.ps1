@@ -33,7 +33,7 @@ function Run-Step {
     param(
         [string]$Label,
         [string]$Script,
-        [string[]]$Arguments = @()
+        [hashtable]$Parameters = @{}
     )
     $path = Join-Path $ScriptDir $Script
     Write-Banner $Label
@@ -45,7 +45,7 @@ function Run-Step {
 
     Push-Location $ScriptDir
     try {
-        & $path @Arguments
+        & $path @Parameters
     } finally {
         Pop-Location
     }
@@ -85,8 +85,8 @@ function Resolve-SevenZipPath {
 
 $Start = Get-Date
 
-Run-Step "1/3  Main Build" "build.ps1" -Arguments @("-Channel", $Channel)
-Run-Step "2/3  Installer" "build_installer.ps1" -Arguments @("-Channel", $Channel)
+Run-Step "1/3  Main Build" "build.ps1" -Parameters @{ Channel = $Channel }
+Run-Step "2/3  Installer" "build_installer.ps1" -Parameters @{ Channel = $Channel }
 
 Write-Banner "3/3  Portable ZIP and checksums"
 

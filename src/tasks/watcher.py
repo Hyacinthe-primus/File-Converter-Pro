@@ -98,8 +98,11 @@ def _load_all_toml() -> dict:
 
     automation_dir = _get_automation_dir()
     if not automation_dir.is_dir():
-        logger.info("[Watcher] No automation/ directory found at %s", automation_dir)
-        return {}
+        try:
+            automation_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            logger.warning("[Watcher] Could not create automation/ directory at %s: %s", automation_dir, e)
+            return {}
 
     merged: dict = {}
     for toml_file in sorted(automation_dir.glob("*.toml")):

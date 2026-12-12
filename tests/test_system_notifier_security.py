@@ -122,7 +122,6 @@ def test_show_notification_uses_safe_runner(monkeypatch):
     captured = {}
 
     monkeypatch.setattr(notifier_module, "IS_WINDOWS", True)
-    monkeypatch.setattr(notifier_module, "WINOTIFY_AVAILABLE", True)
     monkeypatch.setattr(notifier_module, "_run_windows_toast", lambda payload: captured.update(payload))
 
     notifier._show_notification(

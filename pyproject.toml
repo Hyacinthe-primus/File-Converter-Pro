@@ -47,7 +47,6 @@ dependencies = [
 
 [project.optional-dependencies]
 windows = [
-    "winotify>=1.1",
     "comtypes>=1.4",
     "pywin32>=311",
 ]

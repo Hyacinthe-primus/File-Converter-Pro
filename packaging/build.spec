@@ -434,6 +434,3 @@ allowed_translations = {
 for qm in glob.glob(os.path.join(dist_dir, 'PySide6', 'translations', '*.qm')):
     if os.path.basename(qm) not in allowed_translations:
         os.remove(qm)
-
-automation_dir = os.path.join(DISTPATH, 'FCP', 'automation')
-os.makedirs(automation_dir, exist_ok=True)

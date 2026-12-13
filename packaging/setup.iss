@@ -19,6 +19,7 @@
   #define MyDefaultDirName "{autopf}\FCP Dev"
   #define MyOutputBaseFilename "FileConverterPro_Dev_Setup_v" + MyAppVersionLabel
   #define MyIconFile "icon_DEV.ico"
+  #define MyWizardSmallImage "..\\src\\Assets\\icon_DEV.png"
 #else
   #define IsDev 0
   #define MyAppVersionLabel MyAppVersion
@@ -27,6 +28,7 @@
   #define MyDefaultDirName "{autopf}\FCP"
   #define MyOutputBaseFilename "FileConverterPro_Setup_v" + MyAppVersion
   #define MyIconFile "icon.ico"
+  #define MyWizardSmallImage "installer_banner.png"
 #endif
 
 [Setup]
@@ -51,7 +53,7 @@ SetupIconFile=..\src\Assets\{#MyIconFile}
 UninstallDisplayIcon={app}\{#MyIconFile}
 UninstallDisplayName={#MyAppShortcutName}
 WizardStyle=modern
-WizardSmallImageFile=installer_banner.png
+WizardSmallImageFile={#MyWizardSmallImage}
 Compression=lzma2/ultra64
 SolidCompression=yes
 PrivilegesRequired=lowest

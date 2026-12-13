@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
 from converter.helpers import BackupError, prepare_operation_backups
+from progress_utils import update_progress
 from templates import semantic_keys as sk
 from utils.pdf_artifacts import run_pdf_engine_with_artifact_validation
 
@@ -185,7 +186,7 @@ class ImageToPdfMixin:
                 )
                 self.achievement_system.record_conversion("image_to_pdf", file_size, True)
                 success_count += 1
-                self.progress_bar.setValue(int((i + 1) / num_images * 100))
+                update_progress(self, int((i + 1) / num_images * 100))
             except Exception as e:
                 failures.append((Path(file_path).name, str(e)))
                 print(f"OCR conversion error {file_path}: {e}")
@@ -390,7 +391,7 @@ class ImageToPdfMixin:
                 os.remove(output_file)
             return None
 
-        self.progress_bar.setValue(100)
+        update_progress(self, 100)
         return ocr_pages
 
     def _merge_images_with_ocr_sequential(self, image_files: list[str], output_file: str, orientation) -> int:
@@ -413,7 +414,7 @@ class ImageToPdfMixin:
                 src = fitz.open(page_pdf)
                 merged.insert_pdf(src)
                 src.close()
-                self.progress_bar.setValue(int((i + 1) / len(image_files) * 100))
+                update_progress(self, int((i + 1) / len(image_files) * 100))
             merged.save(output_file)
         finally:
             merged.close()
@@ -453,7 +454,7 @@ class ImageToPdfMixin:
                 )
                 self.achievement_system.record_conversion("image_to_pdf", file_size, True)
                 success_count += 1
-                self.progress_bar.setValue(int((i + 1) / num_images * 100))
+                update_progress(self, int((i + 1) / num_images * 100))
             except Exception as e:
                 failures.append((Path(file_path).name, str(e)))
                 print(f"Image conversion error {file_path}: {e}")
@@ -510,7 +511,7 @@ class ImageToPdfMixin:
                         img = self._open_image_for_pdf(file_path)
                         images.append(img)
                         loaded_files.append(file_path)
-                        self.progress_bar.setValue(int((i + 1) / num_images * 50))
+                        update_progress(self, int((i + 1) / num_images * 50))
                     except Exception as e:
                         failures.append((Path(file_path).name, str(e)))
                         print(f"Image loading error {file_path}: {e}")

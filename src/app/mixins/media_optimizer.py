@@ -9,12 +9,12 @@ from pathlib import Path
 class MediaOptimizerMixin:
     """Audio/video optimization methods."""
 
-    def optimize_av_file(self, src_path, output_path, quality_level, media_type):
+    def optimize_av_file(self, src_path, output_path, quality_level, media_type, progress_callback=None):
         try:
             import shutil
-            import subprocess
 
             from external_binaries import resolve_binary
+            from ffmpeg_progress import probe_duration, run_ffmpeg_with_progress
 
             ffmpeg_bin = resolve_binary("ffmpeg")
             if not ffmpeg_bin:
@@ -138,10 +138,16 @@ class MediaOptimizerMixin:
                 max_height_map = {0: 1080, 1: 720, 2: 480}
                 target_h = max_height_map.get(quality_level, 720)
                 args += ["-vf", f"scale=-2:min(ih\\,{target_h})"]
-            cmd = [ffmpeg_bin, "-y", "-i", src_path] + args + [output_path]
-            _no_window = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
-            result = subprocess.run(cmd, capture_output=True, timeout=3600, creationflags=_no_window)
-            if result.returncode != 0:
+            cmd = [ffmpeg_bin, "-y", "-i", src_path] + args
+            cmd += ["-progress", "pipe:1", "-nostats", output_path]
+            duration = probe_duration(ffmpeg_bin, src_path)
+            returncode, stderr = run_ffmpeg_with_progress(
+                cmd,
+                duration,
+                progress_callback=progress_callback,
+            )
+            if returncode != 0:
+                print(f"[optimize_av] ffmpeg error: {stderr[-500:]}")
                 return False
             if os.path.exists(output_path):
                 orig_size = os.path.getsize(src_path)

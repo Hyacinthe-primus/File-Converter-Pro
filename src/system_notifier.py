@@ -21,12 +21,10 @@ import platform
 import re
 import webbrowser
 import xml.etree.ElementTree as ET
-from importlib.util import find_spec
 
 from app_channel import ICON_PNG, TOAST_APP_ID
 
 IS_WINDOWS = platform.system() == "Windows"
-WINOTIFY_AVAILABLE = IS_WINDOWS and find_spec("winotify") is not None
 
 _TOAST_ENV_VAR = "FCP_TOAST_PAYLOAD"
 _NOTIF_PLACEHOLDER_RE = re.compile(r"\{(task|app)\}")
@@ -128,10 +126,6 @@ def _compare_versions(a: str, b: str) -> int:
             return -1 if x < y else 1
     return (len(a_parts) > len(b_parts)) - (len(a_parts) < len(b_parts))
 
-if IS_WINDOWS and not WINOTIFY_AVAILABLE:
-    print("[NOTIFIER] winotify not installed — falling back to Qt tray")
-
-
 def _run_windows_toast(payload: dict) -> None:
     import subprocess
 
@@ -162,7 +156,7 @@ def open_url(url: str) -> None:
 
 
 class QtNotifier:
-    """Qt-based system tray notifier (fallback for non-Windows or missing winotify)."""
+    """Qt-based system tray notifier (fallback for non-Windows)."""
 
     def __init__(self) -> None:
         self.tray = None
@@ -218,7 +212,7 @@ class SystemNotifier:
     - The operation is not excluded (PDF Protection, Optimization)
 
     Backend selection (automatic):
-    - Windows + winotify installed  → native Windows toast through a fixed
+    - Windows                      → native Windows toast through a fixed
       PowerShell script with notification values supplied as structured data
     - Otherwise                     → Qt system tray notification
     """
@@ -256,7 +250,7 @@ class SystemNotifier:
         self._bridge.notify_request.connect(self._show_notification)
         self._bridge.update_available.connect(self._show_update_notification)
 
-        backend = "Windows toast (PowerShell)" if (IS_WINDOWS and WINOTIFY_AVAILABLE) else "Qt tray"
+        backend = "Windows toast (PowerShell)" if IS_WINDOWS else "Qt tray"
         print(
             f"[NOTIFIER] Initialized — backend: {backend} | "
             f"Icon: {os.path.exists(self.toast_icon_path) if self.toast_icon_path else 'None'}"
@@ -482,7 +476,7 @@ class SystemNotifier:
             icon = getattr(self, "toast_icon_path", "") or ""
             if icon and not os.path.exists(icon):
                 icon = ""
-            if IS_WINDOWS and WINOTIFY_AVAILABLE:
+            if IS_WINDOWS:
                 payload = _build_toast_payload(
                     self.app_id,
                     title,

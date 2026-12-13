@@ -22,6 +22,7 @@ from app.mixins.media_optimizer import MediaOptimizerMixin
 from app.mixins.office_optimizer import OfficeDocOptimizerMixin
 from app.mixins.pdf_optimizer import PdfOptimizerMixin
 from app.mixins.web_optimizer import WebOptimizerMixin
+from progress_utils import update_progress
 from templates import semantic_keys as sk
 
 
@@ -53,13 +54,22 @@ class OptimizationMixin(
         EPUB_EXTS = {".epub"}
 
         self.show_progress(True, self.translate_text("len_off").format(len(office_files)))
+        self._set_ui_enabled(False)
 
         success_count = 0
         total_original_size = 0
         total_compressed_size = 0
+        total_files = len(office_files)
         start_time = datetime.now()
 
         for i, file_path in enumerate(office_files):
+            base = i / total_files * 100
+            span = 100 / total_files
+
+            def _file_progress(percent, _base=base, _span=span):
+                update_progress(self, int(_base + _span * max(0, min(100, int(percent))) / 100))
+
+            update_progress(self, int(base))
             try:
                 file_ext = Path(file_path).suffix.lower()
                 original_size = os.path.getsize(file_path)
@@ -81,28 +91,59 @@ class OptimizationMixin(
 
                 if file_ext == ".pdf":
                     success = self.optimize_pdf_file(
-                        file_path, output_file, compression_level, remove_metadata, compress_images
+                        file_path,
+                        output_file,
+                        compression_level,
+                        remove_metadata,
+                        compress_images,
+                        progress_callback=_file_progress,
                     )
                 elif file_ext in [".docx", ".doc"]:
                     success = self.optimize_word_file(
-                        file_path, output_file, compression_level, remove_metadata, compress_images
+                        file_path,
+                        output_file,
+                        compression_level,
+                        remove_metadata,
+                        compress_images,
+                        progress_callback=_file_progress,
                     )
                 elif file_ext in [".pptx", ".ppt"]:
                     success = self.optimize_powerpoint_file(
-                        file_path, output_file, compression_level, remove_metadata, compress_images
+                        file_path,
+                        output_file,
+                        compression_level,
+                        remove_metadata,
+                        compress_images,
+                        progress_callback=_file_progress,
                     )
                 elif file_ext in EXCEL_EXTS:
-                    success = self.optimize_excel_file(file_path, output_file, compression_level, remove_metadata)
+                    success = self.optimize_excel_file(
+                        file_path,
+                        output_file,
+                        compression_level,
+                        remove_metadata,
+                        progress_callback=_file_progress,
+                    )
                 elif file_ext in IMAGE_EXTS:
-                    success = self.optimize_image_file(file_path, output_file, quality_level)
+                    success = self.optimize_image_file(
+                        file_path, output_file, quality_level, progress_callback=_file_progress
+                    )
                 elif file_ext in AUDIO_EXTS:
-                    success = self.optimize_av_file(file_path, output_file, quality_level, "audio")
+                    success = self.optimize_av_file(
+                        file_path, output_file, quality_level, "audio", progress_callback=_file_progress
+                    )
                 elif file_ext in VIDEO_EXTS:
-                    success = self.optimize_av_file(file_path, output_file, quality_level, "video")
+                    success = self.optimize_av_file(
+                        file_path, output_file, quality_level, "video", progress_callback=_file_progress
+                    )
                 elif file_ext in WEB_EXTS:
-                    success = self.optimize_web_file(file_path, output_file, file_ext)
+                    success = self.optimize_web_file(
+                        file_path, output_file, file_ext, progress_callback=_file_progress
+                    )
                 elif file_ext in EPUB_EXTS:
-                    success = self.optimize_epub_file(file_path, output_file, compress_images, quality_level)
+                    success = self.optimize_epub_file(
+                        file_path, output_file, compress_images, quality_level, progress_callback=_file_progress
+                    )
                 else:
                     success = False
 
@@ -122,7 +163,6 @@ class OptimizationMixin(
                         notes=f"Type: {optimization_type}, Quality: {quality_level}",
                     )
                     success_count += 1
-                self.progress_bar.setValue(int((i + 1) / len(office_files) * 100))
             except Exception as e:
                 self.db_manager.add_conversion_record(
                     source_file=file_path,
@@ -136,9 +176,12 @@ class OptimizationMixin(
                     notes=f"Error: {str(e)}",
                 )
                 print(f"Optimization error {file_path}: {e}")
+            finally:
+                update_progress(self, int(base + span))
 
         total_time = (datetime.now() - start_time).total_seconds()
         self.show_progress(False)
+        self._set_ui_enabled(True)
 
         if success_count > 0:
             self.record_config_usage(

@@ -14,6 +14,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from external_binaries import resolve_binary
+from progress_utils import update_progress
 
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
 
@@ -112,7 +113,7 @@ class ArchiveEnginesMixin:
             except queue.Empty:
                 pass
             if last_pct:
-                self.progress_bar.setValue(max(last_pct, self.progress_bar.value()))
+                update_progress(self, max(last_pct, self.progress_bar.value()))
             QApplication.processEvents()
             time.sleep(0.02)
 
@@ -123,9 +124,9 @@ class ArchiveEnginesMixin:
             pass
 
         if proc.returncode == 0:
-            self.progress_bar.setValue(100)
+            update_progress(self, 100)
         else:
-            self.progress_bar.setValue(0)
+            update_progress(self, 0)
 
         stdout_text = ""
         try:
@@ -427,7 +428,7 @@ class ArchiveEnginesMixin:
                                     zipf.write(file_path, arcname)
 
                                     progress = int((i + 1) / len(files_to_compress) * 100)
-                                    self.progress_bar.setValue(progress)
+                                    update_progress(self, progress)
                                     print(f"[DEBUG] Added to ZIP: {arcname}")
                                 else:
                                     print(f"[WARNING] File not found: {file_path}")
@@ -460,7 +461,7 @@ class ArchiveEnginesMixin:
                                 zipf.write(file_path, arcname)
 
                                 progress = int((i + 1) / len(files_to_compress) * 100)
-                                self.progress_bar.setValue(progress)
+                                update_progress(self, progress)
                                 print(f"[DEBUG] Added to ZIP: {arcname}")
                             else:
                                 print(f"[WARNING] File not found: {file_path}")
@@ -530,7 +531,7 @@ class ArchiveEnginesMixin:
                                     zipf.write(file_path, arcname)
 
                                     progress = int((i + 1) / len(files_to_compress) * 100)
-                                    self.progress_bar.setValue(progress)
+                                    update_progress(self, progress)
                                     print(f"[DEBUG] Added: {arcname}")
                             except Exception as e:
                                 print(f"[ERROR] Error adding {file_path}: {e}")
@@ -556,7 +557,7 @@ class ArchiveEnginesMixin:
                                 zipf.write(file_path, arcname)
 
                                 progress = int((i + 1) / len(files_to_compress) * 100)
-                                self.progress_bar.setValue(progress)
+                                update_progress(self, progress)
                                 print(f"[DEBUG] Added: {arcname}")
                         except Exception as e:
                             print(f"[ERROR] Error adding {file_path}: {e}")
@@ -812,12 +813,31 @@ class ArchiveEnginesMixin:
         mode = "w:gz" if archive_format in ["TAR.GZ", self.translate_text("tar_gz")] else "w"
         try:
             os.makedirs(os.path.dirname(archive_path), exist_ok=True)
+            total_entries = sum(1 for f in additional_files if os.path.exists(f))
+            for folder in folders:
+                total_entries += 1
+                for _root, dirs, files in os.walk(folder):
+                    total_entries += len(dirs) + len(files)
+
+            done = 0
+            last_pct = -1
+
+            def _progress_filter(tarinfo):
+                nonlocal done, last_pct
+                done += 1
+                pct = min(99, int(done / max(1, total_entries) * 100))
+                if pct != last_pct:
+                    last_pct = pct
+                    update_progress(self, pct)
+                return tarinfo
+
             with tarfile.open(archive_path, mode) as tar:
                 for folder in folders:
-                    tar.add(folder, arcname=Path(folder).name)
+                    tar.add(folder, arcname=Path(folder).name, filter=_progress_filter)
                 for file_path in additional_files:
                     if os.path.exists(file_path):
-                        tar.add(file_path, arcname=Path(file_path).name)
+                        tar.add(file_path, arcname=Path(file_path).name, filter=_progress_filter)
+            update_progress(self, 100)
             print(f"[SUCCESS] Structured TAR archive created: {archive_path}")
             return True
         except Exception as e:
@@ -836,7 +856,7 @@ class ArchiveEnginesMixin:
                     try:
                         if os.path.exists(file_path):
                             tar.add(file_path, arcname=Path(file_path).name)
-                            self.progress_bar.setValue(int((i + 1) / len(files_to_compress) * 100))
+                            update_progress(self, int((i + 1) / len(files_to_compress) * 100))
                     except Exception as e:
                         print(f"Error adding {file_path}: {e}")
             return True

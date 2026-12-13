@@ -9,7 +9,7 @@ methods of FileConverterApp, extracted as a mixin.
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QEventLoop, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QFont, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -1323,8 +1323,36 @@ class AppUIMixin(
         self.progress_bar.setVisible(show)
         self.progress_pct_label.setVisible(show)
         if show:
+            self.progress_bar.setRange(0, 100)
             self.progress_bar.setValue(0)
             self.progress_pct_label.setText("0%")
             self.status_bar.showMessage(message)
         else:
+            self.progress_bar.setRange(0, 100)
             self.status_bar.showMessage(self.translate_text("Ready"))
+
+    def set_progress(self, value, message=None):
+        """Update the determinate bar and repaint without re-entering input handlers.
+
+        Long synchronous operations run on the GUI thread, so setting the value
+        alone does not repaint until they return. Processing paint events here
+        keeps the bar moving while the work is still in progress.
+        """
+        value = max(0, min(100, int(value)))
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(value)
+        self.progress_pct_label.setText(f"{value}%")
+        if message:
+            self.status_bar.showMessage(message)
+        app = QApplication.instance()
+        if app is not None:
+            app.processEvents(QEventLoop.ExcludeUserInputEvents)
+
+    def show_busy_progress(self, message=""):
+        """Show an indeterminate bar for a single task with no measurable steps."""
+        self.show_progress(True, message)
+        self.progress_bar.setRange(0, 0)
+        self.progress_pct_label.setText("")
+        app = QApplication.instance()
+        if app is not None:
+            app.processEvents(QEventLoop.ExcludeUserInputEvents)

@@ -15,18 +15,37 @@ import os
 class PdfOptimizerMixin:
     """PDF optimization methods."""
 
-    def optimize_pdf_file(self, pdf_path, output_path, compression_level, remove_metadata, compress_images):
+    def optimize_pdf_file(
+        self,
+        pdf_path,
+        output_path,
+        compression_level,
+        remove_metadata,
+        compress_images,
+        progress_callback=None,
+    ):
+        def _report(percent):
+            if progress_callback:
+                try:
+                    progress_callback(percent)
+                except Exception:
+                    pass
+
         try:
             original_size = os.path.getsize(pdf_path)
+            _report(5)
 
             # Ghostscript first: rebuilds the PDF from rendered content rather
             # than patching the existing object table, so it handles both
             # normal compression AND recovers files with corrupted xrefs in
             # one pass - no need to detect corruption and branch separately.
             print(f"[optimize_pdf] '{pdf_path}': trying Ghostscript first")
+            _report(15)
             if self._ghostscript_compress(pdf_path, output_path, compression_level):
+                _report(55)
                 if os.path.getsize(output_path) < original_size:
                     print(f"[optimize_pdf] '{pdf_path}': Ghostscript succeeded and reduced size, done")
+                    _report(100)
                     return True
                 print(
                     f"[optimize_pdf] '{pdf_path}': Ghostscript succeeded but didn't reduce size, trying PyMuPDF/pikepdf anyway"  # noqa: E501
@@ -36,6 +55,7 @@ class PdfOptimizerMixin:
 
             import fitz
 
+            _report(60)
             images_touched = False
             pdf_document = fitz.open(pdf_path)
 
@@ -45,6 +65,7 @@ class PdfOptimizerMixin:
                 target_dpi = dpi_map.get(compression_level, 120)
                 jpeg_quality = quality_map.get(compression_level, 75)
                 images_touched = self._downsample_pdf_images(pdf_document, target_dpi, jpeg_quality)
+            _report(75)
 
             try:
                 pdf_document.subset_fonts()
@@ -60,6 +81,7 @@ class PdfOptimizerMixin:
                 safe_options = {"garbage": 4, "deflate": True, "clean": True, "deflate_fonts": True}
 
             pymupdf_output = output_path + ".pymupdf_tmp.pdf"
+            _report(85)
             pdf_document.save(pymupdf_output, **safe_options)
             pdf_document.close()
 
@@ -98,6 +120,7 @@ class PdfOptimizerMixin:
 
                 shutil.copy2(pdf_path, output_path)
 
+            _report(100)
             return True
         except Exception as e:
             print(f"PDF optimization error {pdf_path}: {e}")

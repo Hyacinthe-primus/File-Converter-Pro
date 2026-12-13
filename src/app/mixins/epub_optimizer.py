@@ -6,14 +6,23 @@ import os
 from pathlib import Path
 
 
+def _report(progress_callback, percent: int) -> None:
+    if progress_callback:
+        try:
+            progress_callback(percent)
+        except Exception:
+            pass
+
+
 class EpubOptimizerMixin:
     """EPUB optimization methods."""
 
-    def optimize_epub_file(self, src_path, output_path, compress_images, quality_level):
+    def optimize_epub_file(self, src_path, output_path, compress_images, quality_level, progress_callback=None):
         try:
             import io as _io
             import zipfile
 
+            _report(progress_callback, 5)
             quality_map = {0: 85, 1: 75, 2: 55}
             img_quality = quality_map.get(quality_level, 75)
             IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
@@ -22,7 +31,14 @@ class EpubOptimizerMixin:
                 zipfile.ZipFile(src_path, "r") as zin,
                 zipfile.ZipFile(buf_out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zout,
             ):
-                for item in zin.infolist():
+                items = zin.infolist()
+                total_items = max(1, len(items))
+                last_pct = -1
+                for index, item in enumerate(items):
+                    pct = 10 + int((index + 1) / total_items * 70)
+                    if pct != last_pct:
+                        last_pct = pct
+                        _report(progress_callback, pct)
                     data = zin.read(item.filename)
                     ext = Path(item.filename).suffix.lower()
                     if compress_images and ext in IMAGE_EXTS and len(data) > 2048:
@@ -50,6 +66,7 @@ class EpubOptimizerMixin:
                         zout.writestr(item, data)
             new_bytes = buf_out.getvalue()
             orig_bytes = os.path.getsize(src_path)
+            _report(progress_callback, 90)
             if len(new_bytes) < orig_bytes:
                 with open(output_path, "wb") as f:
                     f.write(new_bytes)
@@ -57,6 +74,7 @@ class EpubOptimizerMixin:
                 import shutil as _sh
 
                 _sh.copy2(src_path, output_path)
+            _report(progress_callback, 100)
             return True
         except Exception as e:
             print(f"EPUB optimization error {src_path}: {e}")

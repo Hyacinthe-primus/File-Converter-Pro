@@ -142,7 +142,11 @@ class BatchMixin:
             )
             return
 
-        self.show_progress(True, self.translate_text("batch_conversion"))
+        batch_message = self.translate_text("batch_conversion")
+        if len(files) == 1 and hasattr(self, "show_busy_progress"):
+            self.show_busy_progress(batch_message)
+        else:
+            self.show_progress(True, batch_message)
         success_count = 0
         start_time = datetime.now()
         backed_up_keys = set()

@@ -77,13 +77,7 @@ $env:FCP_CHANNEL = "dev"
 python src\main.py
 ```
 
-## Dev MSIX
-
-`packaging\build_msix.ps1 -Channel dev` uses the dev identity
-(`PrimeEnterprisesHyacinthe.FileConverterProDev`) and the display name
-`File Converter Pro (Dev)`. Use a local dev certificate and install it
-alongside the Store app. The dev channel refuses the Store identity; the stable
-channel still accepts it.
+MSIX packaging is stable-only; the dev channel is built as an app folder and installer.
 
 ## Workflow
 

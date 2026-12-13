@@ -50,3 +50,13 @@ def test_file_moved_out_of_the_folder_is_ignored(tmp_path):
     handler.on_moved(FileMovedEvent(str(watched / "photo.png"), str(final)))
 
     assert calls == []
+
+def test_load_all_toml_creates_the_automation_directory(tmp_path, monkeypatch):
+    import app_paths
+
+    monkeypatch.setattr(app_paths, "get_data_dir", lambda: tmp_path)
+
+    from tasks.watcher import _load_all_toml
+
+    assert _load_all_toml() == {}
+    assert (tmp_path / "automation").is_dir()

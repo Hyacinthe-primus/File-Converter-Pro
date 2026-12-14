@@ -42,7 +42,7 @@ Core philosophy: **ship nothing until it runs perfectly on a clean machine, with
 ## Highlights
 
 - **All-in-one**: documents, images, audio, video, batch supported
-- **Microsoft Store**: one-click install with automatic updates
+- **Microsoft Store & winget**: one-click or one-command install with automatic updates
 - **100% offline & private**: no telemetry, no uploads, no internet required
 - **Statistics & achievements**: animated dashboard and SQLite-backed gamification
 - **Automation**: watch folders and scheduled tasks, runs as a background daemon
@@ -57,15 +57,18 @@ Core philosophy: **ship nothing until it runs perfectly on a clean machine, with
 
 | | Link |
 |---|---|
-| **Microsoft Store** *(easiest)* | [File Converter Pro (Prime Enterprises)](https://apps.microsoft.com/detail/9NSV0DS5R6JH) — installs and updates automatically |
+| **Microsoft Store** *(easiest)* | [File Converter Pro (Prime Enterprises)](https://apps.microsoft.com/detail/9NSV0DS5R6JH) – installs and updates automatically |
+| **winget** *(one command)* | `winget install --id Hyacinthe-primus.FileConverterPro` – full features, no browser needed |
 | **Installer** *(full features)* | [Latest Release](../../releases/latest) → `FileConverterPro_Setup_v1.0.8.exe` |
 | **Portable** | [Latest Release](../../releases/latest) → `File_Converter_Pro_v1.0.8.zip` |
 | **Official Website** | [file-converter-pro](https://file-converter-pro.org/) |
 | **Itch** | [hyacinthe-primus.itch.io/file-converter-pro](https://hyacinthe-primus.itch.io/file-converter-pro) |
 
-Windows 10 / 11 (64-bit). No Python, no dependencies. Get it from the Microsoft Store or run the installer.
+Windows 10 / 11 (64-bit). No Python, no dependencies. Get it from the Microsoft Store, with `winget`, or run the installer.
 
 > The Store version has no Explorer right-click entry, and watch folders run only while the app is open. The installer version includes both.
+
+> The `winget` package ships the same full-featured build as the installer and upgrades in place with `winget upgrade --id Hyacinthe-primus.FileConverterPro`. New releases reach winget a few hours after they are published on GitHub.
 
 > System requirements, antivirus notes, and PowerShell one-liners are in the **[Wiki](https://github.com/Hyacinthe-primus/File-Converter-Pro/wiki)**.
 

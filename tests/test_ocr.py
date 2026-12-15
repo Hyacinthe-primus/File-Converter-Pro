@@ -319,7 +319,7 @@ class TestOcrAchievementWiring:
 
         class _FakeScanlayer:
             @staticmethod
-            def convert(input_path=None, output_path=None, orientation=None, force=False):
+            def convert(input_path=None, output_path=None, lang=None, orientation=None, force=False):
                 import fitz
 
                 document = fitz.open()
@@ -333,6 +333,9 @@ class TestOcrAchievementWiring:
             def configure(**kwargs):
                 return None
 
+        from tasks import ocr_helpers
+
+        monkeypatch.setattr(ocr_helpers, "_scanlayer_tesseract_languages", lambda: {"fra", "eng"})
         monkeypatch.setitem(sys.modules, "scanlayer", _FakeScanlayer)
         monkeypatch.setattr(image_to_pdf.ImageToPdfMixin, "_configure_scanlayer", lambda self: (None, None))
         monkeypatch.setattr(app, "show_progress", lambda *a, **k: None)

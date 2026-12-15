@@ -121,12 +121,14 @@ def test_merge_ocr_failure_preserves_existing_destination(monkeypatch, tmp_path)
 def test_invalid_ocr_output_falls_back_to_plain_embed(monkeypatch, tmp_path):
     source = _make_text_image(tmp_path / "scan.png", "INVALID OCR")
     output = tmp_path / "output.pdf"
+    monkeypatch.setattr(ocr_helpers, "_scanlayer_tesseract_languages", lambda: {"fra", "eng"})
+    ocr_helpers.begin_ocr_operation()
     module = types.ModuleType("scanlayer")
 
     class Result:
         words_count = 1
 
-    def convert(input_path=None, output_path=None, orientation=None, force=False):
+    def convert(input_path=None, output_path=None, lang=None, orientation=None, force=False):
         Path(output_path).write_bytes(b"%PDF")
         return Result()
 
@@ -145,6 +147,8 @@ def test_invalid_parallel_merge_falls_back_to_sequential(monkeypatch, tmp_path):
         _make_text_image(tmp_path / "two.png", "TWO"),
     ]
     output = tmp_path / "merged.pdf"
+    monkeypatch.setattr(ocr_helpers, "_scanlayer_tesseract_languages", lambda: {"fra", "eng"})
+    ocr_helpers.begin_ocr_operation()
     module = types.ModuleType("scanlayer")
     calls = {"merge": 0, "convert": 0}
 
@@ -155,7 +159,7 @@ def test_invalid_parallel_merge_falls_back_to_sequential(monkeypatch, tmp_path):
         calls["merge"] += 1
         Path(output_path).write_bytes(b"%PDF")
 
-    def convert(input_path=None, output_path=None, orientation=None, force=False):
+    def convert(input_path=None, output_path=None, lang=None, orientation=None, force=False):
         calls["convert"] += 1
         _make_pdf(Path(output_path), "PAGE TEXT")
         return Result()
@@ -179,6 +183,8 @@ def test_sequential_merge_cleans_temporary_directory(monkeypatch, tmp_path):
         _make_text_image(tmp_path / "two.png", "TWO"),
     ]
     output = tmp_path / "merged.pdf"
+    monkeypatch.setattr(ocr_helpers, "_scanlayer_tesseract_languages", lambda: {"fra", "eng"})
+    ocr_helpers.begin_ocr_operation()
     module = types.ModuleType("scanlayer")
     created_dirs = []
     real_mkdtemp = ocr_helpers.tempfile.mkdtemp
@@ -186,7 +192,7 @@ def test_sequential_merge_cleans_temporary_directory(monkeypatch, tmp_path):
     class Result:
         words_count = 1
 
-    def convert(input_path=None, output_path=None, orientation=None, force=False):
+    def convert(input_path=None, output_path=None, lang=None, orientation=None, force=False):
         _make_pdf(Path(output_path), "PAGE TEXT")
         return Result()
 

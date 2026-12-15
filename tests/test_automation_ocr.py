@@ -39,9 +39,15 @@ def _install_scanlayer(monkeypatch, words=1, merge_raises=False, convert_raises=
         def __init__(self, w):
             self.words_count = w
 
-    def convert(input_path=None, output_path=None, orientation=None, force=False):
+    def convert(input_path=None, output_path=None, lang=None, orientation=None, force=False):
         calls["convert"].append(
-            {"input": input_path, "output": output_path, "orientation": orientation, "force": force}
+            {
+                "input": input_path,
+                "output": output_path,
+                "lang": lang,
+                "orientation": orientation,
+                "force": force,
+            }
         )
         if convert_raises:
             raise RuntimeError("unreadable image")
@@ -59,6 +65,7 @@ def _install_scanlayer(monkeypatch, words=1, merge_raises=False, convert_raises=
     def configure(**kwargs):
         calls["configure"].append(kwargs)
 
+    monkeypatch.setattr(ocr_helpers, "_scanlayer_tesseract_languages", lambda: {"fra", "eng"})
     monkeypatch.setitem(
         sys.modules,
         "scanlayer",

@@ -126,7 +126,7 @@ def test_invalid_ocr_output_falls_back_to_plain_embed(monkeypatch, tmp_path):
     class Result:
         words_count = 1
 
-    def convert(input_path=None, output_path=None, orientation=None, force=False):
+    def convert(input_path=None, output_path=None, lang=None, orientation=None, force=False):
         Path(output_path).write_bytes(b"%PDF")
         return Result()
 
@@ -155,7 +155,7 @@ def test_invalid_parallel_merge_falls_back_to_sequential(monkeypatch, tmp_path):
         calls["merge"] += 1
         Path(output_path).write_bytes(b"%PDF")
 
-    def convert(input_path=None, output_path=None, orientation=None, force=False):
+    def convert(input_path=None, output_path=None, lang=None, orientation=None, force=False):
         calls["convert"] += 1
         _make_pdf(Path(output_path), "PAGE TEXT")
         return Result()
@@ -186,7 +186,7 @@ def test_sequential_merge_cleans_temporary_directory(monkeypatch, tmp_path):
     class Result:
         words_count = 1
 
-    def convert(input_path=None, output_path=None, orientation=None, force=False):
+    def convert(input_path=None, output_path=None, lang=None, orientation=None, force=False):
         _make_pdf(Path(output_path), "PAGE TEXT")
         return Result()
 

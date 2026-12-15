@@ -68,12 +68,16 @@ def _make_pdf(path, pages_with_text):
 
 
 def _install_fake_scanlayer(monkeypatch, behaviour):
+    from tasks import ocr_helpers
+
     calls = []
 
     def convert_merge(paths, output_path, **kwargs):
         calls.append({"paths": list(paths), "output": output_path, **kwargs})
         return behaviour(paths, output_path)
 
+    monkeypatch.setattr(ocr_helpers, "_scanlayer_tesseract_languages", lambda: {"fra", "eng"})
+    ocr_helpers.begin_ocr_operation()
     monkeypatch.setitem(sys.modules, "scanlayer", types.SimpleNamespace(convert_merge=convert_merge))
     return calls
 
@@ -164,9 +168,13 @@ class TestFallback:
         assert app.ui_states == [False, True]  # UI restored even though the merge failed
 
     def test_old_scanlayer_without_workers_falls_back(self, qapp, monkeypatch, images, tmp_path):
+        from tasks import ocr_helpers
+
         def convert_merge(paths, output_path, orientation=None, force=False):  # no `workers` parameter
             raise AssertionError("not reached")
 
+        monkeypatch.setattr(ocr_helpers, "_scanlayer_tesseract_languages", lambda: {"fra", "eng"})
+        ocr_helpers.begin_ocr_operation()
         monkeypatch.setitem(sys.modules, "scanlayer", types.SimpleNamespace(convert_merge=convert_merge))
         app = _App()
         app._merge_images_with_ocr_to_pdf(images, str(tmp_path / "o.pdf"), None)

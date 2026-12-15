@@ -292,20 +292,41 @@ def _load_runtime_config() -> dict:
     return config
 
 
+def _log_ocr_report(issues, warnings):
+    from tasks import ocr_helpers
+
+    for item in warnings:
+        logger.warning("[OCR] %s", ocr_helpers.describe_ocr_item(item))
+    for item in issues:
+        logger.error("[OCR] %s", ocr_helpers.describe_ocr_item(item))
+
+
 def _run_conversion(conversion_type: str, src: str, output_dir: str, ocr: bool = False) -> None:
     runtime_config = _load_runtime_config()
     prepare_operation_backups([src], config=runtime_config)
     os.makedirs(output_dir, exist_ok=True)
     if conversion_type == "image_to_pdf":
         if ocr:
+            from tasks import ocr_helpers
             from tasks.ocr_helpers import configure_scanlayer
             from tasks.ocr_helpers import image_to_pdf as _ocr_image_to_pdf
 
+            ocr_helpers.begin_ocr_operation()
             orientation = configure_scanlayer()
             logger.info("[OCR] %s → searchable PDF", Path(src).name)
-            ocr_used = _ocr_image_to_pdf(src, os.path.join(output_dir, f"{Path(src).stem}.pdf"), orientation)
-            if not ocr_used:
+            out_path = os.path.join(output_dir, f"{Path(src).stem}.pdf")
+            ocr_used = _ocr_image_to_pdf(src, out_path, orientation)
+            issues = ocr_helpers.get_ocr_issues()
+            warnings = ocr_helpers.get_ocr_warnings()
+            _log_ocr_report(issues, warnings)
+            if not ocr_used and not issues:
                 logger.warning("[OCR] %s produced no searchable text; embedded a plain PDF", Path(src).name)
+            if issues:
+                return {
+                    "success": False,
+                    "error": "; ".join(ocr_helpers.describe_ocr_item(item) for item in issues),
+                    "output_path": out_path,
+                }
         else:
             from context_menu.conversion_helpers import _convert_image_to_pdf
 
@@ -380,8 +401,10 @@ def _run_merge(conversion_type: str, file_paths: list[str], output_dir: str, ocr
     if conversion_type == "images_to_pdf_merged":
         file_paths = _sort_files(file_paths, "alphabetical_asc")
         if ocr:
+            from tasks import ocr_helpers
             from tasks.ocr_helpers import configure_scanlayer, merge_images_with_ocr
 
+            ocr_helpers.begin_ocr_operation()
             orientation = configure_scanlayer()
             out = _merge_output_path(output_dir, None, "merged_images_", "pdf")
             logger.info("[OCR] Merging %d image(s) → searchable PDF", len(file_paths))
@@ -391,6 +414,15 @@ def _run_merge(conversion_type: str, file_paths: list[str], output_dir: str, ocr
             except Exception:
                 _release_reserved_path(out)
                 raise
+            issues = ocr_helpers.get_ocr_issues()
+            warnings = ocr_helpers.get_ocr_warnings()
+            _log_ocr_report(issues, warnings)
+            if issues:
+                return {
+                    "success": False,
+                    "error": "; ".join(ocr_helpers.describe_ocr_item(item) for item in issues),
+                    "output_path": out,
+                }
             return out
 
         from context_menu.conversion_helpers import _merge_images_to_pdf
@@ -745,7 +777,9 @@ class _FolderEventHandler(FileSystemEventHandler):
         before = _output_snapshot(expected)
         try:
             logger.info("[Watcher] %s → %s", Path(src).name, fmt)
-            _run_conversion(conversion_type, src, output_dir, ocr=self._ocr)
+            result = _run_conversion(conversion_type, src, output_dir, ocr=self._ocr)
+            if isinstance(result, dict) and not result.get("success", True):
+                raise RuntimeError(result.get("error") or "OCR failed")
             fresh, reason = _conversion_output_is_fresh(expected, before, src)
             if not fresh:
                 raise RuntimeError(f"conversion produced no fresh valid output: {reason}")
@@ -817,7 +851,13 @@ class _FolderEventHandler(FileSystemEventHandler):
                 sort,
                 output_dir,
             )
-            output_path = _run_merge(conversion_type, files, output_dir, ocr=self._ocr)
+            result = _run_merge(conversion_type, files, output_dir, ocr=self._ocr)
+            if isinstance(result, dict):
+                output_path = result.get("output_path")
+                if not result.get("success", True):
+                    logger.error("[Watcher] Merge %s failed: %s", action, result.get("error", ""))
+            else:
+                output_path = result
             _save_merge_state(output_dir, action, files, output_path=output_path)
         except Exception as e:
             logger.error("[Watcher] Merge %s failed: %s", action, e)
@@ -921,7 +961,9 @@ class WatcherManager:
                     before = _output_snapshot(expected)
                     try:
                         logger.info("[Watcher] Existing: %s → %s", f.name, fmt)
-                        _run_conversion(conversion_type, str(f), output_dir, ocr=ocr)
+                        result = _run_conversion(conversion_type, str(f), output_dir, ocr=ocr)
+                        if isinstance(result, dict) and not result.get("success", True):
+                            raise RuntimeError(result.get("error") or "OCR failed")
                         fresh, reason = _conversion_output_is_fresh(expected, before, f)
                         if not fresh:
                             raise RuntimeError(
@@ -953,7 +995,13 @@ class WatcherManager:
                     sort,
                     output_dir,
                 )
-                output_path = _run_merge(conversion_type, files, output_dir, ocr=ocr)
+                result = _run_merge(conversion_type, files, output_dir, ocr=ocr)
+                if isinstance(result, dict):
+                    output_path = result.get("output_path")
+                    if not result.get("success", True):
+                        logger.error("[Watcher] Existing merge %s failed: %s", action, result.get("error", ""))
+                else:
+                    output_path = result
                 _save_merge_state(output_dir, action, files, output_path=output_path)
             except Exception as e:
                 logger.error("[Watcher] Existing merge %s failed: %s", action, e)

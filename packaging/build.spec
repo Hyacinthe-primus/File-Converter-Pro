@@ -137,10 +137,16 @@ try:
 except Exception:
     _vtracer_hidden = []
 
+try:
+    _scanlayer_hidden = _cs("scanlayer")
+except Exception:
+    _scanlayer_hidden = []
+
 SHARED_HIDDEN = [
     *_rich_hidden,
     *_odf_hidden,
     *_vtracer_hidden,
+    *_scanlayer_hidden,
 
     'ffmpeg_progress',
 

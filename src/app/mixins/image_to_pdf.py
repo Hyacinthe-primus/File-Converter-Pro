@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QMessageBox
 from converter.helpers import BackupError, prepare_operation_backups
 from progress_utils import update_progress
 from templates import semantic_keys as sk
-from utils.pdf_artifacts import run_pdf_engine_with_artifact_validation
+from utils.pdf_artifacts import run_pdf_engine_with_artifact_validation, validate_pdf_artifact
 
 IMAGE_EXTENSIONS = (
     ".png",
@@ -122,6 +122,49 @@ class ImageToPdfMixin:
             include_tesseract=True,
         )
 
+    def _format_ocr_report(self, issues, warnings):
+        lines = []
+        for item in warnings:
+            if item.get("code") == "language_missing":
+                lines.append(
+                    self.translate_text("ocr_language_missing").format(
+                        language=item.get("missing", ""),
+                        languages=item.get("lang", ""),
+                    )
+                )
+        for item in issues:
+            code = item.get("code")
+            if code == "unavailable":
+                lines.append(
+                    self.translate_text("ocr_unavailable").format(reason=item.get("reason", ""))
+                )
+            elif code == "animated_gif":
+                lines.append(
+                    self.translate_text("ocr_animated_gif_skipped").format(
+                        filename=item.get("filename", "")
+                    )
+                )
+            elif code == "no_text":
+                lines.append(
+                    self.translate_text("ocr_no_text_for_file").format(
+                        filename=item.get("filename", "")
+                    )
+                )
+            elif code == "failed" and item.get("filename"):
+                lines.append(
+                    self.translate_text("ocr_failed_for_file").format(
+                        filename=item.get("filename", ""),
+                        reason=item.get("reason", ""),
+                    )
+                )
+            else:
+                lines.append(
+                    self.translate_text("ocr_failed").format(
+                        reason=item.get("reason", code or "")
+                    )
+                )
+        return "\n".join(lines)
+
     def _single_image_to_generic_pdf(self, file_path: str, output_file: str) -> None:
         """Embed a single image into a plain (non-OCR) PDF using PyMuPDF."""
         from tasks.ocr_helpers import embed_image_in_pdf
@@ -160,12 +203,25 @@ class ImageToPdfMixin:
         if not self._prepare_image_source_backups(image_files):
             return
 
-        _, orientation = self._configure_scanlayer()
+        from tasks import ocr_helpers
+
+        ocr_helpers.begin_ocr_operation()
+        try:
+            _, orientation = self._configure_scanlayer()
+        except Exception as e:
+            QMessageBox.critical(
+                self,
+                self.translate_text("error"),
+                self.translate_text("error_conversion_fusion").format(error=str(e)),
+            )
+            return
 
         self.show_progress(True, self.translate_text("conversion_images_to_separate_pdfs").format(num_images))
         success_count = 0
         ocr_pages = 0
         failures = []
+        ocr_issues = []
+        ocr_warnings = []
         start_time = datetime.now()
 
         for i, file_path in enumerate(image_files):
@@ -191,6 +247,9 @@ class ImageToPdfMixin:
                 failures.append((Path(file_path).name, str(e)))
                 print(f"OCR conversion error {file_path}: {e}")
 
+        ocr_issues = ocr_helpers.get_ocr_issues()
+        ocr_warnings = ocr_helpers.get_ocr_warnings()
+        ocr_report = self._format_ocr_report(ocr_issues, ocr_warnings)
         self.achievement_system.record_ocr_usage(ocr_pages)
         self.show_progress(False)
         if success_count > 0:
@@ -200,6 +259,8 @@ class ImageToPdfMixin:
         message = self.translate_text("images_converted_separate").format(
             success_count=success_count, num_images=num_images, output_dir=output_dir
         )
+        if ocr_report:
+            message += "\n\n" + ocr_report
         if failures:
             failure_lines = [
                 self.translate_text("error_with_file").format(filename=name, error=error)
@@ -210,6 +271,9 @@ class ImageToPdfMixin:
                 QMessageBox.warning(self, self.translate_text("warning"), failure_text)
             else:
                 QMessageBox.critical(self, self.translate_text("error"), failure_text)
+            return
+        if ocr_report:
+            QMessageBox.warning(self, self.translate_text("warning"), message)
             return
         QMessageBox.information(self, self.translate_text("success"), message)
 
@@ -224,9 +288,11 @@ class ImageToPdfMixin:
         num_images = len(image_files)
         start_time = datetime.now()
 
-        _, orientation = self._configure_scanlayer()
+        from tasks import ocr_helpers
 
+        ocr_helpers.begin_ocr_operation()
         try:
+            _, orientation = self._configure_scanlayer()
             if num_images >= 2:
                 default_filename = f"fusion_images_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
                 output_file = self.get_output_directory(default_filename)
@@ -277,13 +343,24 @@ class ImageToPdfMixin:
                 self.show_progress(False)
                 if self.config.get("enable_system_notifications", True):
                     self.system_notifier.send("image_to_pdf")
-                QMessageBox.information(
-                    self,
-                    self.translate_text("success"),
-                    self.translate_text("images_merged_success").format(
-                        num_images=num_images, conversion_time=round(conversion_time, 1)
-                    ),
+                message = self.translate_text("images_merged_success").format(
+                    num_images=num_images, conversion_time=round(conversion_time, 1)
                 )
+                ocr_report = self._format_ocr_report(
+                    ocr_helpers.get_ocr_issues(), ocr_helpers.get_ocr_warnings()
+                )
+                if ocr_report:
+                    QMessageBox.warning(
+                        self,
+                        self.translate_text("warning"),
+                        message + "\n\n" + ocr_report,
+                    )
+                else:
+                    QMessageBox.information(
+                        self,
+                        self.translate_text("success"),
+                        message,
+                    )
 
             elif num_images == 1:
                 self.show_progress(True, self.translate_text(f"Traitement de {num_images} image(s)..."))
@@ -303,11 +380,22 @@ class ImageToPdfMixin:
                 conversion_time = (datetime.now() - start_time).total_seconds()
                 if self.config.get("enable_system_notifications", True):
                     self.system_notifier.send("image_to_pdf")
-                QMessageBox.information(
-                    self,
-                    self.translate_text("success"),
-                    self.translate_text("image_to_pdf_success").format(time=round(conversion_time, 1)),
+                message = self.translate_text("image_to_pdf_success").format(time=round(conversion_time, 1))
+                ocr_report = self._format_ocr_report(
+                    ocr_helpers.get_ocr_issues(), ocr_helpers.get_ocr_warnings()
                 )
+                if ocr_report:
+                    QMessageBox.warning(
+                        self,
+                        self.translate_text("warning"),
+                        message + "\n\n" + ocr_report,
+                    )
+                else:
+                    QMessageBox.information(
+                        self,
+                        self.translate_text("success"),
+                        message,
+                    )
         except Exception as e:
             self.show_progress(False)
             QMessageBox.critical(
@@ -361,8 +449,12 @@ class ImageToPdfMixin:
         import fitz
         import scanlayer
 
+        from tasks import ocr_helpers
         from utils.image_formats import decodable_image_path
 
+        lang = ocr_helpers.get_ocr_language()
+        if not lang:
+            return None
         try:
             with contextlib.ExitStack() as stack:
                 # PyMuPDF/Tesseract cannot read HEIC/AVIF, so those go in as temporary PNGs
@@ -374,6 +466,7 @@ class ImageToPdfMixin:
                         lambda: scanlayer.convert_merge(
                             readable,
                             output_file,
+                            lang=lang,
                             orientation=orientation,
                             force=True,  # blank/no-text pages are kept, as in the sequential path
                             workers=self.OCR_MERGE_WORKERS,
@@ -389,6 +482,13 @@ class ImageToPdfMixin:
             print(f"Parallel OCR merge failed, falling back to page-by-page: {e}")
             with contextlib.suppress(OSError):
                 os.remove(output_file)
+            if ocr_helpers.is_tesseract_environment_error(e):
+                ocr_helpers.mark_ocr_unavailable(e)
+                return None
+            gifs = [f for f in image_files if ocr_helpers.is_animated_gif(f)]
+            if gifs:
+                for gif in gifs:
+                    ocr_helpers.record_animated_gif(os.path.basename(gif))
             return None
 
         update_progress(self, 100)
@@ -409,7 +509,7 @@ class ImageToPdfMixin:
                 page_pdf = os.path.join(temp_dir, f"page_{i}.pdf")
                 if self._image_ocr_able(file_path, page_pdf, orientation):
                     ocr_pages += 1
-                else:
+                elif not (os.path.exists(page_pdf) and validate_pdf_artifact(page_pdf)[0]):
                     self._single_image_to_generic_pdf(file_path, page_pdf)
                 src = fitz.open(page_pdf)
                 merged.insert_pdf(src)

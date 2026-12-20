@@ -214,8 +214,9 @@ class TestProjectTabThemeStyling:
         assert "color: #57606a;" in close.styleSheet()
         assert "QPushButton#ProjectTabClose:hover { color: #ff6b6b; }" in close.styleSheet()
         assert container.styleSheet() == ""
+        assert app.project_tab_bar.styleSheet() == ""
 
-    def test_custom_theme_without_tab_rules_keeps_close_visible_and_container_clear(self, app):
+    def test_custom_theme_without_tab_rules_keeps_close_visible_and_containers_clear(self, app):
         app.setStyleSheet(
             """
             /* custom theme without ProjectTab rules */
@@ -228,16 +229,19 @@ class TestProjectTabThemeStyling:
         assert "color: #e8eaed;" in close.styleSheet()
         assert "QPushButton#ProjectTabClose:hover { color: #ff6b6b; }" in close.styleSheet()
         assert container.styleSheet() == "QWidget#ProjectTab { background: transparent; border: none; }"
+        assert app.project_tab_bar.styleSheet() == "QWidget#ProjectTabBar { background: transparent; border: none; }"
 
     def test_custom_theme_project_tab_rules_take_precedence(self, app):
         app.setStyleSheet(
             """
+            QWidget#ProjectTabBar { background: transparent; }
             QWidget#ProjectTab { border: 1px solid #222222; background: #111111; }
             QPushButton#ProjectTabClose { color: #ff00ff; }
             """
         )
         container, close = self._open_tab(app)
 
+        assert app.project_tab_bar.styleSheet() == ""
         assert container.styleSheet() == ""
         assert "color: #ff00ff;" in close.styleSheet()
 
@@ -249,3 +253,4 @@ class TestProjectTabThemeStyling:
         app.theme_changed.emit("CustomTheme")
 
         assert "color: #abcdef;" in close.styleSheet()
+        assert app.project_tab_bar.styleSheet() == "QWidget#ProjectTabBar { background: transparent; border: none; }"

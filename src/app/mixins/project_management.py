@@ -94,6 +94,12 @@ class ProjectManagementMixin:
             return ""
         return "QWidget#ProjectTab { background: transparent; border: none; }"
 
+    def _project_tab_bar_style(self):
+        qss = self.styleSheet() or ""
+        if self._qss_rule_body(qss, "QWidget#ProjectTabBar"):
+            return ""
+        return "QWidget#ProjectTabBar { background: transparent; border: none; }"
+
     def _connect_project_tab_theme(self):
         if getattr(self, "_project_tab_theme_connected", False):
             return
@@ -257,6 +263,9 @@ class ProjectManagementMixin:
         bar = getattr(self, "project_tab_bar", None)
         if bar is None:
             return
+        bar_style = self._project_tab_bar_style()
+        if bar.styleSheet() != bar_style:
+            bar.setStyleSheet(bar_style)
         for state in self._project_tabs:
             name = (state["project_data"] or {}).get("name") or self.translate_text("new_project_3")
             container = state["widget"]

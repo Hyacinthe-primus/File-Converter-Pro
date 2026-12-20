@@ -200,3 +200,52 @@ class TestProjectTabLimit:
         app.open_project_file(extra)
         assert len(app._project_tabs) == 5
         assert app.current_project == extra
+
+
+class TestProjectTabThemeStyling:
+    def _open_tab(self, app):
+        app._add_project_tab(project_data={"name": "Alpha"})
+        container = app._project_tabs[0]["widget"]
+        return container, container.findChild(QPushButton, "ProjectTabClose")
+
+    def test_builtin_theme_keeps_close_color_and_container_style(self, app):
+        container, close = self._open_tab(app)
+
+        assert "color: #57606a;" in close.styleSheet()
+        assert "QPushButton#ProjectTabClose:hover { color: #ff6b6b; }" in close.styleSheet()
+        assert container.styleSheet() == ""
+
+    def test_custom_theme_without_tab_rules_keeps_close_visible_and_container_clear(self, app):
+        app.setStyleSheet(
+            """
+            /* custom theme without ProjectTab rules */
+            QMainWindow, QWidget { background-color: #15171b; color: #e8eaed; }
+            QPushButton { background-color: #2f9e6b; color: #15171b; padding: 6px 14px; }
+            """
+        )
+        container, close = self._open_tab(app)
+
+        assert "color: #e8eaed;" in close.styleSheet()
+        assert "QPushButton#ProjectTabClose:hover { color: #ff6b6b; }" in close.styleSheet()
+        assert container.styleSheet() == "QWidget#ProjectTab { background: transparent; border: none; }"
+
+    def test_custom_theme_project_tab_rules_take_precedence(self, app):
+        app.setStyleSheet(
+            """
+            QWidget#ProjectTab { border: 1px solid #222222; background: #111111; }
+            QPushButton#ProjectTabClose { color: #ff00ff; }
+            """
+        )
+        container, close = self._open_tab(app)
+
+        assert container.styleSheet() == ""
+        assert "color: #ff00ff;" in close.styleSheet()
+
+    def test_theme_change_refreshes_close_color(self, app):
+        _, close = self._open_tab(app)
+        assert "color: #57606a;" in close.styleSheet()
+
+        app.setStyleSheet("QMainWindow, QWidget { color: #abcdef; }")
+        app.theme_changed.emit("CustomTheme")
+
+        assert "color: #abcdef;" in close.styleSheet()

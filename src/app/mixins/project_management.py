@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -53,6 +54,54 @@ class ProjectManagementMixin:
     def _tab_label(self, name):
         return f"🗁  {name}"
 
+    @staticmethod
+    def _qss_rule_body(qss, selector):
+        qss = re.sub(r"/\*.*?\*/", "", qss, flags=re.DOTALL)
+        for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", qss, re.DOTALL):
+            selectors = [part.strip() for part in match.group(1).split(",")]
+            if selector in selectors:
+                return match.group(2)
+        return ""
+
+    def _project_tab_close_color(self):
+        qss = self.styleSheet() or ""
+        for selector in ("QPushButton#ProjectTabClose", "QMainWindow", "QWidget", "QLabel#TitleLabel"):
+            body = self._qss_rule_body(qss, selector)
+            match = re.search(r"(?:^|;)\s*color\s*:\s*([^;]+)", body)
+            if match:
+                color = re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]+\)", match.group(1))
+                if color:
+                    return color.group(0)
+        color = self.palette().windowText().color()
+        return color.name() if color.isValid() else "#8b949e"
+
+    def _project_tab_close_style(self):
+        return f"""
+            QPushButton#ProjectTabClose {{
+                padding: 0px;
+                font-weight: normal;
+                background: transparent;
+                border: none;
+                font-size: 13px;
+                color: {self._project_tab_close_color()};
+            }}
+            QPushButton#ProjectTabClose:hover {{ color: #ff6b6b; }}
+        """
+
+    def _project_tab_container_style(self):
+        qss = self.styleSheet() or ""
+        if self._qss_rule_body(qss, "QWidget#ProjectTab"):
+            return ""
+        return "QWidget#ProjectTab { background: transparent; border: none; }"
+
+    def _connect_project_tab_theme(self):
+        if getattr(self, "_project_tab_theme_connected", False):
+            return
+        theme_changed = getattr(self, "theme_changed", None)
+        if theme_changed is not None and hasattr(theme_changed, "connect"):
+            theme_changed.connect(lambda *_: self._refresh_tab_bar())
+            self._project_tab_theme_connected = True
+
     def _on_tab_clicked(self, state):
         if state is self._active_tab:
             self.edit_project_info()
@@ -85,9 +134,11 @@ class ProjectManagementMixin:
             )
             return None
 
+        self._connect_project_tab_theme()
         name = (project_data or {}).get("name") or self.translate_text("new_project_3")
         container = QWidget()
         container.setObjectName("ProjectTab")
+        container.setStyleSheet(self._project_tab_container_style())
         lay = QHBoxLayout(container)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(2)
@@ -102,16 +153,7 @@ class ProjectManagementMixin:
         close_btn.setObjectName("ProjectTabClose")
         close_btn.setFixedSize(18, 18)
         close_btn.setCursor(Qt.PointingHandCursor)
-        close_btn.setStyleSheet("""
-            QPushButton#ProjectTabClose {
-                padding: 0px;
-                font-weight: normal;
-                background: transparent;
-                border: none;
-                font-size: 13px;
-            }
-            QPushButton#ProjectTabClose:hover { color: #ff6b6b; }
-        """)
+        close_btn.setStyleSheet(self._project_tab_close_style())
         lay.addWidget(close_btn)
 
         state = {
@@ -222,6 +264,14 @@ class ProjectManagementMixin:
             if btn is None:
                 continue
             btn.setText(self._tab_label(name))
+            container_style = self._project_tab_container_style()
+            if container.styleSheet() != container_style:
+                container.setStyleSheet(container_style)
+            close_btn = container.findChild(QPushButton, "ProjectTabClose")
+            if close_btn is not None:
+                close_style = self._project_tab_close_style()
+                if close_btn.styleSheet() != close_style:
+                    close_btn.setStyleSheet(close_style)
             active = state is self._active_tab
             for w in (btn, container):
                 w.setProperty("active", active)

@@ -37,6 +37,10 @@ class TemplateEditorDialog(QDialog):
 
         config_text = self.parent_dialog.format_config_for_display(self.template["config"], self.template["type"])
         config_label = QLabel(config_text)
+        if hasattr(self.parent_dialog, "_style_config_label"):
+            self.parent_dialog._style_config_label(config_label)
+        else:
+            config_label.setObjectName("TemplateConfigLabel")
         config_label.setWordWrap(True)
 
         config_layout.addWidget(config_label)

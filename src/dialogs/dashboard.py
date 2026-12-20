@@ -48,7 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from converter import AdvancedDatabaseManager
-from qss_helpers import _load_qss
+from qss_helpers import _apply_dialog_btn, _load_qss
 from utils.translation_mixin import TranslationMixin
 
 from .dashboard_theme import (
@@ -488,7 +488,7 @@ class StatisticsDashboard(TranslationMixin, QDialog):
 
         self.refresh_btn = QPushButton("🔄  " + self.translate_text("refresh_statistics"))
         self.refresh_btn.clicked.connect(self._animate_refresh)
-        self.refresh_btn.setStyleSheet(self._accent_btn_style())
+        _apply_dialog_btn(self.refresh_btn, "BtnBlue", theme=self._resolve_theme_name())
         self.refresh_btn.setCursor(Qt.PointingHandCursor)
         self.refresh_btn.setFixedHeight(36)
 
@@ -590,10 +590,16 @@ class StatisticsDashboard(TranslationMixin, QDialog):
         """)
 
     def _style_action_buttons(self):
-        for name in ("refresh_btn", "apply_filters_btn", "_export_csv_btn", "_export_json_btn"):
+        theme = self._resolve_theme_name()
+        for name, object_name in (
+            ("refresh_btn", "BtnBlue"),
+            ("apply_filters_btn", "BtnOK"),
+            ("_export_csv_btn", "BtnTeal"),
+            ("_export_json_btn", "BtnExportJson"),
+        ):
             button = getattr(self, name, None)
             if button is not None:
-                button.setStyleSheet(self._accent_btn_style())
+                _apply_dialog_btn(button, object_name, theme=theme)
 
     def _style_calendars(self):
         qss = _load_qss("history_calendar.qss", self._resolve_theme_name())
@@ -636,7 +642,10 @@ class StatisticsDashboard(TranslationMixin, QDialog):
             vbox.addWidget(header_lbl)
 
             tbl = self._make_table(headers, max_h=220)
-            tbl.setStyleSheet("border: none; border-radius: 0;")
+            tbl.setStyleSheet(
+                "QTableWidget { border: none; border-bottom-left-radius: 12px;"
+                " border-bottom-right-radius: 12px; background: transparent; }"
+            )
             vbox.addWidget(tbl)
             setattr(self, table_attr, tbl)
             self._section_widgets.append((container, header_lbl))
@@ -771,7 +780,7 @@ class StatisticsDashboard(TranslationMixin, QDialog):
         self.search_input.setPlaceholderText(self.translate_text("search_in_history"))
 
         self.apply_filters_btn = QPushButton("🔍  " + self.translate_text("apply_filters"))
-        self.apply_filters_btn.setStyleSheet(self._accent_btn_style())
+        _apply_dialog_btn(self.apply_filters_btn, "BtnOK", theme=self._resolve_theme_name())
         self.apply_filters_btn.setCursor(Qt.PointingHandCursor)
         self.apply_filters_btn.setFixedHeight(34)
         self.apply_filters_btn.clicked.connect(self.load_statistics)
@@ -811,13 +820,13 @@ class StatisticsDashboard(TranslationMixin, QDialog):
         export_layout.setSpacing(10)
 
         self._export_csv_btn = QPushButton("📊  " + self.translate_text("export_to_csv"))
-        self._export_csv_btn.setStyleSheet(self._accent_btn_style())
+        _apply_dialog_btn(self._export_csv_btn, "BtnTeal", theme=self._resolve_theme_name())
         self._export_csv_btn.setCursor(Qt.PointingHandCursor)
         self._export_csv_btn.setFixedHeight(34)
         self._export_csv_btn.clicked.connect(lambda: self.export_history("csv"))
 
         self._export_json_btn = QPushButton("📋  " + self.translate_text("export_to_json"))
-        self._export_json_btn.setStyleSheet(self._accent_btn_style())
+        _apply_dialog_btn(self._export_json_btn, "BtnExportJson", theme=self._resolve_theme_name())
         self._export_json_btn.setCursor(Qt.PointingHandCursor)
         self._export_json_btn.setFixedHeight(34)
         self._export_json_btn.clicked.connect(lambda: self.export_history("json"))

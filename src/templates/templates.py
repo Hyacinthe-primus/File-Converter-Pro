@@ -15,6 +15,7 @@ Classes:
 """
 
 import json
+import re
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -53,6 +54,47 @@ from .create_template_dialog import CreateTemplateDialog
 from .template_editor_dialog import TemplateEditorDialog
 from .template_manager import TemplateManager
 
+_QSS_BLOCK_RE = re.compile(r"([^{}]+)\{([^{}]*)\}", re.DOTALL)
+_QSS_COLOR_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]+\)")
+
+
+def _qss_rule_body(qss: str, selector: str) -> str:
+    for match in _QSS_BLOCK_RE.finditer(qss):
+        selectors = [part.strip() for part in match.group(1).split(",")]
+        if selector in selectors:
+            return match.group(2)
+    return ""
+
+
+def _qss_color(body: str, props: tuple[str, ...], fallback: str = "") -> str:
+    for prop in props:
+        match = re.search(r"(?:^|;)\s*" + re.escape(prop) + r"\s*:\s*([^;]+)", body)
+        if match:
+            color = _QSS_COLOR_RE.search(match.group(1))
+            if color:
+                return color.group(0)
+    return fallback
+
+
+def _config_label_style_fallback(qss: str) -> str:
+    """Build config-panel colors for custom themes that lack a dedicated rule."""
+    if "TemplateConfigLabel" in qss:
+        return ""
+    group = _qss_rule_body(qss, "QGroupBox")
+    label = _qss_rule_body(qss, "QLabel")
+    dialog = _qss_rule_body(qss, "QDialog") or _qss_rule_body(qss, "QWidget")
+    text = _qss_color(label, ("color",)) or _qss_color(dialog, ("color",))
+    background = _qss_color(group, ("background-color", "background")) or _qss_color(
+        dialog, ("background-color", "background")
+    )
+    border = _qss_color(group, ("border", "border-color", "border-top")) or text
+    if not text or not background:
+        return ""
+    return (
+        f"color: {text}; background-color: {background}; padding: 10px;"
+        f" border: 1px solid {border}; border-radius: 6px; font-size: 12px;"
+    )
+
 
 class EnhancedTemplatesDialog(TranslationMixin, QDialog):
     """Enhanced dialog for template management"""
@@ -89,7 +131,15 @@ class EnhancedTemplatesDialog(TranslationMixin, QDialog):
             dark = hasattr(parent, "dark_mode") and parent.dark_mode
             theme = "dark" if dark else "light"
 
-        self.setStyleSheet(_load_qss("templates.qss", theme))
+        qss = _load_qss("templates.qss", theme)
+        self.setStyleSheet(qss)
+        self._config_label_fallback_style = _config_label_style_fallback(qss)
+        for label in self.findChildren(QLabel, "TemplateConfigLabel"):
+            label.setStyleSheet(self._config_label_fallback_style)
+
+    def _style_config_label(self, label):
+        label.setObjectName("TemplateConfigLabel")
+        label.setStyleSheet(getattr(self, "_config_label_fallback_style", ""))
 
     def setup_shortcuts(self):
         """Configure keyboard shortcuts"""
@@ -486,18 +536,8 @@ class EnhancedTemplatesDialog(TranslationMixin, QDialog):
 
         config_text = self.format_config_for_display(template["config"], template["type"])
         config_label = QLabel(config_text)
+        self._style_config_label(config_label)
         config_label.setWordWrap(True)
-        _dark = hasattr(self.parent_window, "dark_mode") and self.parent_window.dark_mode
-        if _dark:
-            config_label.setStyleSheet(
-                "color: #c9d1d9; background-color: #161b22; padding: 10px;"
-                "border: 1px solid #30363d; border-radius: 6px; font-size: 12px;"
-            )
-        else:
-            config_label.setStyleSheet(
-                "color: #1f2328; background-color: #f6f8fa; padding: 10px;"
-                "border: 1px solid #d0d7de; border-radius: 6px; font-size: 12px;"
-            )
 
         config_layout.addWidget(config_label)
         self.details_content_layout.addWidget(config_group)
@@ -510,18 +550,6 @@ class EnhancedTemplatesDialog(TranslationMixin, QDialog):
 
     def format_config_for_display(self, config, template_type):
         """Format the configuration for display - comparison uses normalized type (French canonical)."""
-        _dark = hasattr(self.parent_window, "dark_mode") and self.parent_window.dark_mode
-        if _dark:
-            style = (
-                "color: #c9d1d9; background-color: #161b22; padding: 10px;"
-                "border: 1px solid #30363d; border-radius: 6px;"
-            )
-        else:
-            style = (
-                "color: #1f2328; background-color: #f6f8fa; padding: 10px;"
-                "border: 1px solid #d0d7de; border-radius: 6px;"
-            )
-
         t = sk.normalize_type(template_type)
         cfg = sk.normalize_config(t, config)
 
@@ -544,13 +572,13 @@ class EnhancedTemplatesDialog(TranslationMixin, QDialog):
 
         if t == sk.PDF_TO_WORD:
             return f"""
-            <div style="{style}">
+            <div>
             • <b>{self.translate_text("conversion_mode_2")}</b> {dv("mode")}
             </div>
             """
         if t == sk.WORD_TO_PDF:
             return f"""
-            <div style="{style}">
+            <div>
             • <b>{self.translate_text("conversion_mode_2")}</b> {dv("mode")}<br>
             • <b>{self.translate_text("image_quality")}</b> {dv("quality")}<br>
             • <b>{self.translate_text("include_metadata_2")}</b> {oui if cfg["include_metadata"] else non}<br>
@@ -560,27 +588,27 @@ class EnhancedTemplatesDialog(TranslationMixin, QDialog):
         if t == sk.IMAGES_TO_PDF:
             separate = cfg["separate"]
             return f"""
-            <div style="{style}">
+            <div>
             • <b>{self.translate_text("mode")}</b> {self.translate_text("one_pdf_per_image") if separate else self.translate_text("merge_into_a_single_pdf")}
             </div>
             """
         if t in (sk.PDF_MERGE, sk.WORD_MERGE):
             return f"""
-            <div style="{style}">
+            <div>
             • <b>{self.translate_text("merge_order_2")}</b> {dv("merge_order")}<br>
             • <b>{self.translate_text("filename_template_2")}</b> {translate_name_template(cfg.get("name_template", ns))}
             </div>
             """
         if t == sk.PDF_SPLIT:
             return f"""
-            <div style="{style}">
+            <div>
             • <b>{self.translate_text("split_method")}</b> {dv("split_method")}<br>
             • <b>{self.translate_text("pages_per_file")}</b> {cfg["pages_per_file"]}
             </div>
             """
         if t == sk.PDF_PROTECTION:
             return f"""
-            <div style="{style}">
+            <div>
             • <b>{self.translate_text("mode")}</b> {dv("protection_level")}<br>
             • <b>{self.translate_text("allow_printing_2")}</b> {oui if cfg["allow_printing"] else non}<br>
             • <b>{self.translate_text("allow_text_copying")}</b> {oui if cfg["allow_copying"] else non}<br>
@@ -590,7 +618,7 @@ class EnhancedTemplatesDialog(TranslationMixin, QDialog):
         if t == sk.COMPRESSION:
             split_size = cfg["split_size"]
             return f"""
-            <div style="{style}">
+            <div>
             • <b>{self.translate_text("archive_format")}</b> {dv("format")}<br>
             • <b>{self.translate_text("compression_level")}</b> {dv("compression_level")}<br>
             • <b>{self.translate_text("protect_with_password")}</b> {oui if cfg["encrypt"] else non}<br>
@@ -607,7 +635,7 @@ class EnhancedTemplatesDialog(TranslationMixin, QDialog):
             }
             quality_label = self.translate_text(quality_keys.get(cfg["quality_level"], "balanced_recommended"))
             return f"""
-            <div style="{style}">
+            <div>
             • <b>{self.translate_text("optimization_mode")}</b> {dv("optimization_type")}<br>
             • <b>{self.translate_text("compression_level")}</b> {quality_label}<br>
             • <b>{self.translate_text("remove_personal_metadata")}</b> {oui if cfg["remove_metadata"] else non}<br>

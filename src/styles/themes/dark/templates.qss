@@ -31,6 +31,15 @@ QLabel#TemplateDetailsHeader {
     color: #e6edf3;
 }
 
+QLabel#TemplateConfigLabel {
+    color: #c9d1d9;
+    background-color: #161b22;
+    padding: 10px;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    font-size: 12px;
+}
+
 /* inputs */
 QLineEdit, QSpinBox, QTextEdit, QPlainTextEdit {
     background-color: #0d1117;

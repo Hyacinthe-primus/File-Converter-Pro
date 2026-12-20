@@ -499,3 +499,31 @@ class TestFileSizeSelectionColor:
         widget = QListWidget()
         assert _selection_text_color(widget, QColor("#abcdef")).name() == "#abcdef"
         widget.deleteLater()
+
+
+class TestWordToPdfAdvancedGroupBorder:
+    """The advanced-options group has no title; old title QSS rules notched its border."""
+
+    def test_builtin_themes_do_not_reserve_a_title_notch(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        themes = root / "src" / "styles" / "themes"
+        for theme in ("dark", "light"):
+            qss = (themes / theme / "advanced_group.qss").read_text(encoding="utf-8")
+            assert "QGroupBox::title" not in qss
+            assert "QGroupBox:checked::title" not in qss
+
+    def test_advanced_group_has_no_title(self, qapp):
+        from PySide6.QtWidgets import QWidget
+
+        from dialogs import WordToPdfOptionsDialog
+
+        for dark in (True, False):
+            parent = QWidget()
+            parent.dark_mode = dark
+            dlg = WordToPdfOptionsDialog(parent, "en")
+            assert dlg.advanced_group.title() == ""
+            assert "QGroupBox::title" not in dlg.advanced_group.styleSheet()
+            dlg.deleteLater()
+            parent.deleteLater()

@@ -136,6 +136,11 @@ class WordToPdfOptionsDialog(TranslationMixin, QDialog):
         group.setStyleSheet(
             _load_qss("advanced_group.qss", "dark" if self.is_dark_mode else "light")
             + "\nQGroupBox { margin-top: 0; }\n"
+            # Theme style.qss defines QGroupBox::title globally, which still
+            # reserves a notch in a title-less group box border; move the empty
+            # title off-screen so the top border stays continuous.
+            "QGroupBox::title { subcontrol-origin: margin; left: -1000px;"
+            " padding: 0; }\n"
             "QGroupBox::indicator { width: 0; height: 0; margin: 0;"
             " border: none; background: transparent; }\n"
         )

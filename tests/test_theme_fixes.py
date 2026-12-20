@@ -514,7 +514,7 @@ class TestWordToPdfAdvancedGroupBorder:
             assert "QGroupBox::title" not in qss
             assert "QGroupBox:checked::title" not in qss
 
-    def test_advanced_group_has_no_title(self, qapp):
+    def test_advanced_group_hides_inherited_title_notch(self, qapp):
         from PySide6.QtWidgets import QWidget
 
         from dialogs import WordToPdfOptionsDialog
@@ -522,8 +522,10 @@ class TestWordToPdfAdvancedGroupBorder:
         for dark in (True, False):
             parent = QWidget()
             parent.dark_mode = dark
+            parent.setStyleSheet("QGroupBox::title { subcontrol-origin: margin; left: 14px; padding: 0 6px; }")
             dlg = WordToPdfOptionsDialog(parent, "en")
             assert dlg.advanced_group.title() == ""
-            assert "QGroupBox::title" not in dlg.advanced_group.styleSheet()
+            qss = dlg.advanced_group.styleSheet()
+            assert "QGroupBox::title { subcontrol-origin: margin; left: -1000px; padding: 0; }" in qss
             dlg.deleteLater()
             parent.deleteLater()

@@ -6,7 +6,9 @@ Special Events Manager
 import math
 import os
 import random
+import re
 import sqlite3
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import List, Optional, Tuple
@@ -40,6 +42,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from qss_helpers import _apply_dialog_btn
 from translations import TranslationManager
 from widgets import AnimatedCheckBox
 
@@ -53,6 +56,177 @@ def _make_tm(language: str) -> TranslationManager:
 def _prompts_disabled() -> bool:
     """Return True when special-event prompts must stay silent (tests, headless CI)."""
     return os.environ.get("FCP_DISABLE_SPECIAL_EVENTS", "").strip().lower() in ("1", "true", "yes")
+
+
+def _resolve_theme_name(parent, dark: bool) -> str:
+    """Resolve the active theme name from the parent app."""
+    theme = getattr(parent, "current_theme", None) if parent is not None else None
+    if not theme:
+        config = getattr(parent, "config", None)
+        if isinstance(config, dict):
+            theme = config.get("custom_theme")
+    if theme:
+        return theme
+    return "dark" if dark else "light"
+
+
+def _custom_theme_has_file(theme: str, filename: str) -> bool:
+    """Return True when a custom theme ships its own copy of *filename*."""
+    if theme in ("dark", "light"):
+        return True
+    import qss_helpers
+
+    custom_dir = getattr(qss_helpers, "_CUSTOM_THEMES_DIR", "")
+    if not custom_dir:
+        return False
+    return os.path.isfile(os.path.join(custom_dir, theme, filename)) or os.path.isfile(
+        os.path.join(custom_dir, theme, theme, filename)
+    )
+
+
+@dataclass(frozen=True)
+class _EventPalette:
+    background: str
+    surface: str
+    surface_alt: str
+    border: str
+    text: str
+    text_secondary: str
+    muted: str
+    gold: str
+    gold_bright: str
+    green: str
+    red: str
+    blue: str
+    purple: str
+    dark: bool
+
+    @classmethod
+    def fallback(cls, dark: bool) -> "_EventPalette":
+        if dark:
+            return cls(
+                background="#0d1117",
+                surface="#161b22",
+                surface_alt="#1c2333",
+                border="#30363d",
+                text="#e6edf3",
+                text_secondary="#8b949e",
+                muted="#484f58",
+                gold="#d4af37",
+                gold_bright="#ffd700",
+                green="#3fb950",
+                red="#f85149",
+                blue="#58a6ff",
+                purple="#bc8cff",
+                dark=True,
+            )
+        return cls(
+            background="#f5f3ee",
+            surface="#ffffff",
+            surface_alt="#ede9e0",
+            border="#d6cfc0",
+            text="#1c1a16",
+            text_secondary="#6b6355",
+            muted="#a89f8f",
+            gold="#8a6508",
+            gold_bright="#8a6508",
+            green="#2e7d32",
+            red="#d32f2f",
+            blue="#1976d2",
+            purple="#7b1fa2",
+            dark=False,
+        )
+
+
+def _parse_event_palette(qss: str, dark: bool) -> _EventPalette:
+    base = _EventPalette.fallback(dark)
+    match = re.search(r"AchievementsPalette\s*\{([^}]*)\}", qss, re.DOTALL)
+    if not match:
+        return base
+    body = re.sub(r"/\*.*?\*/", "", match.group(1), flags=re.DOTALL)
+    values = {}
+    for prop in re.finditer(r"(?:^|;)\s*([A-Za-z0-9_-]+)\s*:\s*([^;]+)", body):
+        key = prop.group(1).strip().lower()
+        if key not in _EventPalette.__dataclass_fields__ or key == "dark":
+            continue
+        color = QColor(prop.group(2).strip().strip("\"'"))
+        if color.isValid():
+            values[key] = color.name()
+    return replace(base, **values) if values else base
+
+
+def _event_palette(theme: str, dark: bool) -> _EventPalette:
+    """Return the theme palette used by special-event popups."""
+    from qss_helpers import _load_qss
+
+    is_dark = dark
+    if theme == "dark":
+        is_dark = True
+    elif theme == "light":
+        is_dark = False
+    else:
+        try:
+            from theme_manager import get_custom_theme_kind
+
+            is_dark = get_custom_theme_kind(theme) == "dark"
+        except Exception:
+            pass
+
+    if _custom_theme_has_file(theme, "achievements.qss"):
+        return _parse_event_palette(_load_qss("achievements.qss", theme), is_dark)
+
+    # Custom themes without achievements.qss still define a dashboard palette
+    # (or a style.qss); use those so the popup follows the selected theme.
+    try:
+        from dialogs.dashboard_theme import (
+            DashboardPalette,
+            get_dashboard_palette,
+            parse_dashboard_palette,
+        )
+
+        if _custom_theme_has_file(theme, "dashboard.qss"):
+            dashboard = get_dashboard_palette(theme, is_dark)
+        else:
+            style_qss = _load_qss("style.qss", theme)
+            dashboard = parse_dashboard_palette(
+                style_qss,
+                is_dark,
+                DashboardPalette.fallback(is_dark),
+            )
+        accent = dashboard.accent
+        accent_text = dashboard.accent_text or accent
+        return _EventPalette(
+            background=dashboard.background,
+            surface=dashboard.surface,
+            surface_alt=dashboard.surface_alt,
+            border=dashboard.border,
+            text=dashboard.text,
+            text_secondary=dashboard.muted,
+            muted=dashboard.muted,
+            gold=accent,
+            gold_bright=accent_text,
+            green=accent,
+            red=accent,
+            blue=accent,
+            purple=accent,
+            dark=dashboard.dark,
+        )
+    except Exception:
+        return _EventPalette.fallback(is_dark)
+
+
+def _palette_color(value: str, fallback: str) -> QColor:
+    color = QColor(value)
+    return color if color.isValid() else QColor(fallback)
+
+
+def _mix_qcolors(first: QColor, second: QColor, amount: float) -> QColor:
+    amount = max(0.0, min(1.0, amount))
+    return QColor(
+        round(first.red() + (second.red() - first.red()) * amount),
+        round(first.green() + (second.green() - first.green()) * amount),
+        round(first.blue() + (second.blue() - first.blue()) * amount),
+    )
 
 
 class PerlinNoise:
@@ -302,35 +476,92 @@ class EventTheme:
         },
     }
 
-    def __init__(self, event_type: str = NEW_YEAR):
-        self._data = self._THEMES.get(event_type, self._THEMES[self.NEW_YEAR])
+    def __init__(self, event_type: str = NEW_YEAR, palette=None):
+        self.event_type = event_type if event_type in self._THEMES else self.NEW_YEAR
+        base = self._THEMES[self.event_type]
+        self._hue_start = base["hue_start"]
+        self._hue_range = base["hue_range"]
+        self._saturation = base["saturation"]
+        self._glow_color = base["glow_color"]
+        self._particle_palette = [QColor(color) for color in base["particle_palette"]]
+        self._cycle_colors: List[QColor] = []
+        if palette is not None:
+            self._apply_palette(palette)
+
+    def _apply_palette(self, palette) -> None:
+        if self.event_type == self.BIRTHDAY:
+            gold = _palette_color(getattr(palette, "gold", ""), "#d4af37")
+            gold_bright = _palette_color(getattr(palette, "gold_bright", ""), "#ffd700")
+            red = _palette_color(getattr(palette, "red", ""), "#f85149")
+            purple = _palette_color(getattr(palette, "purple", ""), "#bc8cff")
+            blue = _palette_color(getattr(palette, "blue", ""), "#58a6ff")
+            text = _palette_color(getattr(palette, "text", ""), "#e6edf3")
+            primary = gold_bright
+            self._glow_color = (primary.red(), primary.green(), primary.blue())
+            self._cycle_colors = [primary, gold, red, purple, gold_bright]
+            self._particle_palette = [
+                primary,
+                gold,
+                red,
+                _mix_qcolors(purple, text, 0.25),
+                blue,
+            ]
+        else:
+            blue = _palette_color(getattr(palette, "blue", ""), "#58a6ff")
+            purple = _palette_color(getattr(palette, "purple", ""), "#bc8cff")
+            gold = _palette_color(getattr(palette, "gold", ""), "#d4af37")
+            text = _palette_color(getattr(palette, "text", ""), "#e6edf3")
+            primary = blue
+            blue_hi = _mix_qcolors(blue, text, 0.35)
+            purple_hi = _mix_qcolors(purple, text, 0.30)
+            self._glow_color = (primary.red(), primary.green(), primary.blue())
+            self._cycle_colors = [primary, purple, blue_hi, purple_hi, primary]
+            self._particle_palette = [primary, purple, blue_hi, purple_hi, _mix_qcolors(gold, text, 0.20)]
 
     @property
     def hue_start(self) -> float:
-        return self._data["hue_start"]
+        return self._hue_start
 
     @property
     def hue_range(self) -> float:
-        return self._data["hue_range"]
+        return self._hue_range
 
     @property
     def saturation(self) -> float:
-        return self._data["saturation"]
+        return self._saturation
 
     @property
     def glow_color(self) -> Tuple[int, int, int]:
-        return self._data["glow_color"]
+        return self._glow_color
 
     @property
     def particle_palette(self) -> List[QColor]:
-        return self._data["particle_palette"]
+        return self._particle_palette
 
     def cyclic_color(self, hue_offset: float, local_offset: float = 0.0, time: float = 0.0) -> QColor:
         """
-        Returns a smooth perceptual color from this theme's hue band.
+        Returns a smooth perceptual color from this theme's palette.
         `hue_offset` drives the animation cycle; `local_offset` spreads
         colors around the border.
         """
+        if self._cycle_colors:
+            span = self._hue_range or 360.0
+            phase = ((hue_offset + local_offset) % span) / span
+            count = len(self._cycle_colors)
+            scaled = phase * count
+            index = int(scaled) % count
+            color = _mix_qcolors(
+                self._cycle_colors[index],
+                self._cycle_colors[(index + 1) % count],
+                scaled - int(scaled),
+            )
+            pulse = math.sin(time * 0.6 + local_offset * 0.02) * 0.08
+            if pulse > 0:
+                color = _mix_qcolors(color, QColor(255, 255, 255), pulse)
+            elif pulse < 0:
+                color = _mix_qcolors(color, QColor(0, 0, 0), -pulse)
+            return color
+
         hue = (self.hue_start + (hue_offset + local_offset) % self.hue_range) % 360.0
 
         sat = self.saturation * (0.93 + math.sin(time * 0.4 + local_offset * 0.015) * 0.07)
@@ -349,7 +580,7 @@ class LiquidBorderWidget(QWidget):
     • Countdown arc showing remaining display time
     """
 
-    def __init__(self, parent=None, event_type: str = EventTheme.NEW_YEAR, duration_ms: int = 60000):
+    def __init__(self, parent=None, event_type: str = EventTheme.NEW_YEAR, duration_ms: int = 60000, palette=None):
         super().__init__(parent)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
 
@@ -361,8 +592,9 @@ class LiquidBorderWidget(QWidget):
         self.wave_scale = 11.0
         self.border_width = 5.0
         self.path_smoothness = 0.82
+        self.palette = palette
 
-        self.theme = EventTheme(event_type)
+        self.theme = EventTheme(event_type, palette)
 
         self.particles = ParticleSystem(self.theme.particle_palette)
         self._spawn_tick = 0
@@ -469,9 +701,24 @@ class LiquidBorderWidget(QWidget):
         bg = QPainterPath()
         bg.addRoundedRect(QRectF(self.rect().adjusted(3, 3, -3, -3)), 17, 17)
         grad = QRadialGradient(self.rect().center(), max(self.width(), self.height()) * 0.75)
-        grad.setColorAt(0.0, QColor(24, 29, 40, 246))
-        grad.setColorAt(0.6, QColor(17, 21, 30, 251))
-        grad.setColorAt(1.0, QColor(11, 14, 20, 255))
+        if self.palette is not None:
+            if self.palette.dark:
+                stops = (self.palette.surface_alt, self.palette.surface, self.palette.background)
+            else:
+                stops = (self.palette.surface, self.palette.surface_alt, self.palette.background)
+            center = _palette_color(stops[0], "#1c2333")
+            center.setAlpha(246)
+            middle = _palette_color(stops[1], "#161b22")
+            middle.setAlpha(251)
+            edge = _palette_color(stops[2], "#0d1117")
+            edge.setAlpha(255)
+            grad.setColorAt(0.0, center)
+            grad.setColorAt(0.6, middle)
+            grad.setColorAt(1.0, edge)
+        else:
+            grad.setColorAt(0.0, QColor(24, 29, 40, 246))
+            grad.setColorAt(0.6, QColor(17, 21, 30, 251))
+            grad.setColorAt(1.0, QColor(11, 14, 20, 255))
         painter.fillPath(bg, QBrush(grad))
 
         sz = (self.width(), self.height())
@@ -610,8 +857,12 @@ class SpecialEventPopup(_AnimBase):
 
         self.sound_path = sound_path
         self.duration_ms = duration_ms
-        self.event_type = event_type
-        self.theme = EventTheme(event_type)
+        self.dark_mode = bool(getattr(parent, "dark_mode", True)) if parent is not None else True
+        self._theme = _resolve_theme_name(parent, self.dark_mode)
+        self._palette = _event_palette(self._theme, self.dark_mode)
+        self.dark_mode = self._palette.dark
+        self.theme = EventTheme(event_type, self._palette)
+        self.event_type = self.theme.event_type
         self.media_player = None
         self.audio_output = None
         self.custom_font = self._load_font()
@@ -641,19 +892,29 @@ class SpecialEventPopup(_AnimBase):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setFixedSize(470, 265)
 
-        self.border_widget = LiquidBorderWidget(self, event_type=self.event_type, duration_ms=self.duration_ms)
+        p = self._palette
+        self.border_widget = LiquidBorderWidget(
+            self,
+            event_type=self.event_type,
+            duration_ms=self.duration_ms,
+            palette=p,
+        )
         self.border_widget.setGeometry(0, 0, 470, 265)
 
         self.container = QFrame(self)
         self.container.setObjectName("container")
         self.container.setGeometry(7, 7, 456, 251)
-        self.container.setStyleSheet("""
-            #container {
+        if p.dark:
+            panel_stops = f"stop:0 {p.surface_alt}, stop:0.65 {p.surface}, stop:1 {p.background}"
+        else:
+            panel_stops = f"stop:0 {p.surface}, stop:0.65 {p.surface_alt}, stop:1 {p.background}"
+        self.container.setStyleSheet(f"""
+            #container {{
                 background: qradialgradient(
                     cx:0.5, cy:0.5, radius:1.2,
-                    stop:0 #1e2535, stop:0.65 #171e2c, stop:1 #0e1320);
+                    {panel_stops});
                 border-radius: 13px;
-            }
+            }}
         """)
 
         root = QVBoxLayout(self.container)
@@ -694,15 +955,22 @@ class SpecialEventPopup(_AnimBase):
         self.title_label.setWordWrap(True)
         self.title_label.setMaximumHeight(42)
         if self.event_type == EventTheme.BIRTHDAY:
-            title_css = "color: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #FFD700, stop:0.5 #FF8C00, stop:1 #FFD700);"
+            title_primary = p.gold_bright
+            title_secondary = p.red
+            sub_color = p.gold_bright
         else:
-            title_css = "color: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #40E0FF, stop:0.5 #9B6FFF, stop:1 #40E0FF);"
+            title_primary = p.blue
+            title_secondary = p.purple
+            sub_color = p.blue
+        title_css = (
+            "color: qlineargradient(x1:0,y1:0,x2:1,y2:0, "
+            f"stop:0 {title_primary}, stop:0.5 {title_secondary}, stop:1 {title_primary});"
+        )
         self.title_label.setStyleSheet(title_css)
         tl.addWidget(self.title_label)
 
         self.subtitle_label = QLabel(subtitle)
         self.subtitle_label.setFont(QFont(self.custom_font.family(), 13, QFont.Bold))
-        sub_color = "#FFB347" if self.event_type == EventTheme.BIRTHDAY else "#7EC8F5"
         self.subtitle_label.setStyleSheet(f"color:{sub_color};")
         tl.addWidget(self.subtitle_label)
 
@@ -711,7 +979,7 @@ class SpecialEventPopup(_AnimBase):
         self.message_label.setWordWrap(True)
         self.message_label.setMaximumHeight(95)
         self.message_label.setAlignment(Qt.AlignLeft | Qt.AlignTop)
-        self.message_label.setStyleSheet("color:#C8D6DC; background:transparent;")
+        self.message_label.setStyleSheet(f"color:{p.text_secondary}; background:transparent;")
         tl.addWidget(self.message_label)
         tl.addStretch()
 
@@ -724,7 +992,8 @@ class SpecialEventPopup(_AnimBase):
         self.close_btn.setFixedSize(26, 26)
         self.close_btn.setCursor(Qt.PointingHandCursor)
         self.close_btn.setStyleSheet("background:transparent; border:none;")
-        self.close_btn.paintEvent = lambda e: _draw_close_btn(self.close_btn, e)
+        close_color = p.text_secondary
+        self.close_btn.paintEvent = lambda e, color=close_color: _draw_close_btn(self.close_btn, e, color)
         self.close_btn.clicked.connect(self._close_user)
         close_row.addWidget(self.close_btn)
         root.addLayout(close_row)
@@ -856,13 +1125,14 @@ class SpecialEventPopup(_AnimBase):
         event.accept()
 
 
-def _draw_close_btn(widget: QWidget, _event):
+def _draw_close_btn(widget: QWidget, _event, color: str = "#8EACBB"):
     p = QPainter(widget)
     p.setRenderHint(QPainter.Antialiasing)
-    p.setPen(QPen(QColor("#8EACBB"), 1.3))
+    pen_color = _palette_color(color, "#8EACBB")
+    p.setPen(QPen(pen_color, 1.3))
     p.setBrush(Qt.NoBrush)
     p.drawEllipse(2, 2, 22, 22)
-    pen = QPen(QColor("#8EACBB"), 1.7)
+    pen = QPen(pen_color, 1.7)
     pen.setCapStyle(Qt.RoundCap)
     p.setPen(pen)
     p.drawLine(8, 8, 18, 18)
@@ -949,12 +1219,10 @@ class BirthdayInputDialog(QDialog):
 
         btns = QHBoxLayout()
         self.cancel_btn = QPushButton(self._t("btn_cancel"))
-        self.cancel_btn.setFont(QFont(self.custom_font.family(), 10, QFont.Bold))
         self.cancel_btn.setMinimumHeight(36)
         self.cancel_btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         self.submit_btn = QPushButton(self._t("btn_save"))
-        self.submit_btn.setFont(QFont(self.custom_font.family(), 10, QFont.Bold))
         self.submit_btn.setMinimumHeight(36)
         self.submit_btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
@@ -971,6 +1239,7 @@ class BirthdayInputDialog(QDialog):
 
     def _apply_style(self):
         dark = getattr(self.parent(), "dark_mode", True) if self.parent() else True
+        theme_name = _resolve_theme_name(self.parent(), dark)
         arr = _resource_path(os.path.join("Assets", "down-arrow.svg")).replace("\\", "/")
         arrH = _resource_path(os.path.join("Assets", "down-arrow-hover.svg")).replace("\\", "/")
         ff = self.custom_font.family()
@@ -978,8 +1247,6 @@ class BirthdayInputDialog(QDialog):
         if dark:
             bg_dlg = "qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(28,35,46,.95), stop:1 rgba(20,26,36,.95))"
             fg = "#E4E8EE"
-            btn_bg = "rgba(55,60,65,.65)"
-            btn_bdr = "rgba(90,95,100,.8)"
             inp_bg = "rgba(38,43,50,.85)"
             inp_bdr = "rgba(90,95,100,.8)"
             cal_btn = "rgba(55,60,65,.65)"
@@ -987,8 +1254,6 @@ class BirthdayInputDialog(QDialog):
         else:
             bg_dlg = "qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 rgba(255,255,255,.96), stop:1 rgba(238,240,243,.96))"
             fg = "#1C1F24"
-            btn_bg = "rgba(238,240,243,.85)"
-            btn_bdr = "rgba(210,214,218,.85)"
             inp_bg = "rgba(255,255,255,.85)"
             inp_bdr = "rgba(210,214,218,.85)"
             cal_btn = "rgba(238,240,243,.85)"
@@ -1000,24 +1265,6 @@ class BirthdayInputDialog(QDialog):
                 border-radius: 10px;
             }}
             QLabel {{ color: {fg}; background: transparent; }}
-            QPushButton {{
-                padding: 6px 12px;
-                border-radius: 7px;
-                font-weight: bold;
-                font-family: '{ff}';
-            }}
-            QPushButton#cancel {{
-                background: {btn_bg};
-                color: {fg};
-                border: 1px solid {btn_bdr};
-            }}
-            QPushButton#cancel:hover {{ background: {btn_bdr}; }}
-            QPushButton#submit {{
-                background: rgba(26,115,232,.82);
-                color: white;
-                border: none;
-            }}
-            QPushButton#submit:hover {{ background: rgba(21,87,176,.92); }}
             QDateEdit {{
                 padding: 6px;
                 border-radius: 7px;
@@ -1051,8 +1298,8 @@ class BirthdayInputDialog(QDialog):
                 width: 16px;
             }}
         """)
-        self.cancel_btn.setObjectName("cancel")
-        self.submit_btn.setObjectName("submit")
+        _apply_dialog_btn(self.cancel_btn, "BtnCancel", theme=theme_name)
+        _apply_dialog_btn(self.submit_btn, "BtnOK", theme=theme_name)
 
     def _validate(self):
         bd = self.date_edit.date().toPython()

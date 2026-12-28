@@ -529,3 +529,186 @@ class TestWordToPdfAdvancedGroupBorder:
             assert "QGroupBox::title { subcontrol-origin: margin; left: -1000px; padding: 0; }" in qss
             dlg.deleteLater()
             parent.deleteLater()
+
+
+class TestBirthdayDialogButtonsTheme:
+    """Birthday dialog action buttons must use the active theme's QSS button rules."""
+
+    def _make_dialog(self, qapp, theme, dark):
+        from PySide6.QtWidgets import QWidget
+
+        from special_events_manager import BirthdayInputDialog
+
+        parent = QWidget()
+        parent.current_theme = theme
+        parent.dark_mode = dark
+        dlg = BirthdayInputDialog(parent)
+        return parent, dlg
+
+    def test_builtin_theme_buttons_use_dialog_button_qss(self, qapp):
+        from qss_helpers import _dialog_buttons_qss
+
+        for theme, dark in (("dark", True), ("light", False)):
+            parent, dlg = self._make_dialog(qapp, theme, dark)
+            expected = _dialog_buttons_qss(theme)
+            assert dlg.cancel_btn.objectName() == "BtnCancel"
+            assert dlg.submit_btn.objectName() == "BtnOK"
+            assert dlg.cancel_btn.styleSheet() == expected
+            assert dlg.submit_btn.styleSheet() == expected
+            assert "QPushButton#cancel" not in dlg.styleSheet()
+            assert "QPushButton#submit" not in dlg.styleSheet()
+            dlg.deleteLater()
+            parent.deleteLater()
+
+    def test_custom_theme_buttons_use_theme_style_qss(self, qapp, tmp_path, monkeypatch):
+        import qss_helpers
+        import theme_manager
+
+        themes_dir = tmp_path / "custom_themes"
+        theme_dir = themes_dir / "EventThemeButtons"
+        theme_dir.mkdir(parents=True)
+        (theme_dir / "metadata.ini").write_text(
+            "[theme]\nname = EventThemeButtons\nkind = dark\n",
+            encoding="utf-8",
+        )
+        (theme_dir / "style.qss").write_text(
+            "QPushButton#BtnOK { background: #123456; color: #ffffff; }\n"
+            "QPushButton#BtnCancel { background: #654321; color: #ffffff; }\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(theme_manager, "CUSTOM_THEMES_DIR", themes_dir)
+        monkeypatch.setattr(qss_helpers, "_CUSTOM_THEMES_DIR", str(themes_dir))
+
+        parent, dlg = self._make_dialog(qapp, "EventThemeButtons", True)
+        assert "#123456" in dlg.submit_btn.styleSheet()
+        assert "#654321" in dlg.cancel_btn.styleSheet()
+        dlg.deleteLater()
+        parent.deleteLater()
+
+
+class TestSpecialEventPopupTheme:
+    """Birthday and New Year popups must follow the active built-in/custom theme."""
+
+    def _make_popup(self, qapp, monkeypatch, theme, dark, event_type):
+        from PySide6.QtWidgets import QWidget
+
+        import special_events_manager as sem
+
+        monkeypatch.setattr(sem.QTimer, "singleShot", staticmethod(lambda *args, **kwargs: None))
+        parent = QWidget()
+        parent.current_theme = theme
+        parent.dark_mode = dark
+        popup = sem.SpecialEventPopup(
+            "Happy Birthday!" if event_type == sem.EventTheme.BIRTHDAY else "Happy New Year!",
+            "25th Birthday" if event_type == sem.EventTheme.BIRTHDAY else "2027",
+            "Celebration message",
+            "",
+            "",
+            event_type=event_type,
+            duration_ms=600000,
+            parent=parent,
+        )
+        for anim in popup._anims:
+            anim.stop()
+        popup._stop_sound()
+        return parent, popup
+
+    @staticmethod
+    def _cleanup(parent, popup):
+        popup.close()
+        popup.deleteLater()
+        parent.deleteLater()
+
+    def test_builtin_light_birthday_uses_light_palette(self, qapp, monkeypatch):
+        import special_events_manager as sem
+
+        parent, popup = self._make_popup(
+            qapp, monkeypatch, "light", False, sem.EventTheme.BIRTHDAY
+        )
+        try:
+            palette = popup._palette
+            assert popup._theme == "light"
+            assert palette.background == "#f5f3ee"
+            assert palette.surface == "#ffffff"
+            assert palette.surface in popup.container.styleSheet()
+            assert palette.background in popup.container.styleSheet()
+            assert palette.gold_bright in popup.title_label.styleSheet()
+            assert palette.text_secondary in popup.message_label.styleSheet()
+            assert popup.border_widget.theme.glow_color == (
+                sem.QColor(palette.gold_bright).red(),
+                sem.QColor(palette.gold_bright).green(),
+                sem.QColor(palette.gold_bright).blue(),
+            )
+            assert "#1e2535" not in popup.container.styleSheet()
+        finally:
+            self._cleanup(parent, popup)
+
+    def test_builtin_dark_new_year_uses_dark_palette(self, qapp, monkeypatch):
+        import special_events_manager as sem
+
+        parent, popup = self._make_popup(
+            qapp, monkeypatch, "dark", True, sem.EventTheme.NEW_YEAR
+        )
+        try:
+            palette = popup._palette
+            assert popup._theme == "dark"
+            assert palette.background == "#0d1117"
+            assert palette.surface in popup.container.styleSheet()
+            assert palette.blue in popup.title_label.styleSheet()
+            assert palette.purple in popup.title_label.styleSheet()
+            assert popup.border_widget.theme.glow_color == (
+                sem.QColor(palette.blue).red(),
+                sem.QColor(palette.blue).green(),
+                sem.QColor(palette.blue).blue(),
+            )
+        finally:
+            self._cleanup(parent, popup)
+
+    def test_custom_theme_palette_styles_popup(self, qapp, monkeypatch, tmp_path):
+        import qss_helpers
+        import theme_manager
+
+        themes_dir = tmp_path / "custom_themes"
+        theme_dir = themes_dir / "EventThemeCustom"
+        theme_dir.mkdir(parents=True)
+        (theme_dir / "metadata.ini").write_text(
+            "[theme]\nname = EventThemeCustom\nkind = dark\n",
+            encoding="utf-8",
+        )
+        (theme_dir / "achievements.qss").write_text(
+            "AchievementsPalette {\n"
+            "    background: #101820;\n"
+            "    surface: #182430;\n"
+            "    surface_alt: #203040;\n"
+            "    border: #304050;\n"
+            "    text: #f0f0f0;\n"
+            "    text_secondary: #9aa7b2;\n"
+            "    muted: #607080;\n"
+            "    gold: #ffd166;\n"
+            "    gold_bright: #ffe08a;\n"
+            "    red: #ff6b6b;\n"
+            "    blue: #4dd0e1;\n"
+            "    purple: #b388ff;\n"
+            "    green: #7bd389;\n"
+            "}\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(theme_manager, "CUSTOM_THEMES_DIR", themes_dir)
+        monkeypatch.setattr(qss_helpers, "_CUSTOM_THEMES_DIR", str(themes_dir))
+
+        import special_events_manager as sem
+
+        parent, popup = self._make_popup(
+            qapp, monkeypatch, "EventThemeCustom", True, sem.EventTheme.BIRTHDAY
+        )
+        try:
+            assert popup._theme == "EventThemeCustom"
+            assert popup._palette.background == "#101820"
+            assert popup._palette.surface == "#182430"
+            assert "#182430" in popup.container.styleSheet()
+            assert "#ffe08a" in popup.title_label.styleSheet()
+            assert "#9aa7b2" in popup.message_label.styleSheet()
+            particle_names = {color.name() for color in popup.theme.particle_palette}
+            assert "#ffe08a" in particle_names
+        finally:
+            self._cleanup(parent, popup)

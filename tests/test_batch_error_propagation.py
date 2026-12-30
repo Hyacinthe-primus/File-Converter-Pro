@@ -119,7 +119,7 @@ def test_error_state_is_reset_between_operations(tmp_path):
 
 def test_consecutive_failures_do_not_leak_previous_error(tmp_path):
     first = tmp_path / "first.xyz"
-    second = tmp_path / "second.md"
+    second = tmp_path / "second.csv"
     first.write_bytes(b"first")
     second.write_bytes(b"second")
     batch = _make_batch()
@@ -128,7 +128,7 @@ def test_consecutive_failures_do_not_leak_previous_error(tmp_path):
     assert ".xyz" in batch._last_batch_error
 
     assert batch._convert_batch_file(str(second), str(tmp_path / "out2.pdf"), "pdf") is False
-    assert ".md" in batch._last_batch_error
+    assert ".csv" in batch._last_batch_error
     assert ".xyz" not in batch._last_batch_error
 
 

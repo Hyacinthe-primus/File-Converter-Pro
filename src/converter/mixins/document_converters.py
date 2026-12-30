@@ -187,6 +187,44 @@ class DocumentConverters:
             print(f"[html->markdown] {e}")
             return False
 
+    def _markdown_to_pdf(self, src: str, dst: str) -> bool:
+        """Convert Markdown to PDF through the themed HTML-to-PDF pipeline."""
+        try:
+            import tempfile
+
+            with tempfile.TemporaryDirectory(prefix="~fcp_md_pdf_") as tmp_dir:
+                tmp_html = os.path.join(tmp_dir, f"{Path(src).stem}.html")
+                if not self._markdown_to_html(src, tmp_html):
+                    return False
+                html_to_pdf = getattr(self, "_html_to_pdf", None)
+                if html_to_pdf is None:
+                    from converter.mixins.html_renderers import HtmlRenderers
+
+                    renderer = HtmlRenderers()
+                    renderer.allow_local_html_resources = bool(
+                        getattr(self, "allow_local_html_resources", False)
+                    )
+                    html_to_pdf = renderer._html_to_pdf
+                result = html_to_pdf(tmp_html, dst)
+                if result is False:
+                    return False
+                return Path(dst).is_file() and Path(dst).stat().st_size > 0
+        except Exception as e:
+            print(f"[markdown->pdf] {e}")
+            return False
+
+    def _markdown_to_docx(self, src: str, dst: str) -> bool:
+        """Convert Markdown to a DOCX document."""
+        try:
+            from converter.markdown_to_docx import markdown_to_docx
+
+            source = _read_text_file(src)
+            markdown_to_docx(source, dst)
+            return Path(dst).is_file() and Path(dst).stat().st_size > 0
+        except Exception as e:
+            print(f"[markdown->docx] {e}")
+            return False
+
     def _txt_to_pdf(self, src: str, dst: str) -> bool:
         """Convert plain text to PDF with word wrapping."""
         try:

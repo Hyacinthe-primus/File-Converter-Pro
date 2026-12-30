@@ -45,8 +45,8 @@ def test_markdown_dispatch_and_context_menu():
     engine = AdvancedConverterEngine()
     assert CATEGORY_MAP["markdown_to_html"] == "document"
     assert engine._DISPATCH["markdown_to_html"] == ("_markdown_to_html", "html")
-    assert CONVERSION_MAP["md"] == ["markdown_to_html"]
-    assert CONVERSION_MAP["markdown"] == ["markdown_to_html"]
+    assert CONVERSION_MAP["md"] == ["markdown_to_html", "markdown_to_pdf", "markdown_to_docx"]
+    assert CONVERSION_MAP["markdown"] == ["markdown_to_html", "markdown_to_pdf", "markdown_to_docx"]
     assert LABELS["markdown_to_html"] == "Markdown → HTML"
 
 

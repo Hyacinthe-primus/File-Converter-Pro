@@ -332,6 +332,7 @@ class SystemNotifier:
             "xlsx_to_csv": "Excel → CSV",
             "pptx_to_pdf": "PowerPoint → PDF",
             "markdown_to_html": "Markdown → HTML",
+            "html_to_markdown": "HTML → Markdown",
             "html_to_pdf": "HTML → PDF",
             "pdf_to_html": "PDF → HTML",
             "epub_to_pdf": "EPUB → PDF",

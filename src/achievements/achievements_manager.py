@@ -45,6 +45,8 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid as shiboken6_isValid
 
+from utils.advanced_conversion_catalog import ADVANCED_STAT_KEYS
+
 try:
     from config import ConfigManager
 except ImportError as e:
@@ -73,6 +75,38 @@ def _load_dark_mode() -> bool:
         return bool(config.get("dark_mode", False))
     except Exception:
         return False
+
+
+def _default_stats():
+    """Default statistics rows; advanced keys follow the conversion catalog."""
+    stats = [
+        ("total_conversions", 0),
+        ("images_to_pdf", 0),
+        ("word_pdf_conversions", 0),
+        ("pdf_protected", 0),
+        ("archives_created", 0),
+        ("previews_used", 0),
+        ("dark_mode_minutes", 0),
+        ("ocr_pages", 0),
+        ("compressed_gb", 0.0),
+        ("consecutive_success", 0),
+        ("conversions_today", 0),
+        ("previews_today", 0),
+        ("dark_mode_today", 0),
+        ("start_time", datetime.now().isoformat()),
+        ("unique_days", 1),
+        ("last_launch_date", datetime.now().date().isoformat()),
+        ("night_conversions", 0),
+        ("tpl_created_total", 0),
+        ("tpl_applied_total", 0),
+        ("tpl_edited_total", 0),
+        ("tpl_exported", 0),
+        ("tpl_imported", 0),
+        ("tpl_single_max_applied", 0),
+        ("tpl_types_session", 0),
+    ]
+    stats.extend((key, 0) for key in ADVANCED_STAT_KEYS)
+    return stats
 
 
 _LIGHT_STYLE = """
@@ -1556,80 +1590,7 @@ class AchievementsManager(QDialog):
                 cursor.execute("DELETE FROM daily_stats")
                 cursor.execute("UPDATE used_formats SET used = FALSE")
 
-                default_stats = [
-                    ("total_conversions", 0),
-                    ("images_to_pdf", 0),
-                    ("word_pdf_conversions", 0),
-                    ("pdf_protected", 0),
-                    ("archives_created", 0),
-                    ("previews_used", 0),
-                    ("dark_mode_minutes", 0),
-                    ("ocr_pages", 0),
-                    ("compressed_gb", 0.0),
-                    ("consecutive_success", 0),
-                    ("conversions_today", 0),
-                    ("previews_today", 0),
-                    ("dark_mode_today", 0),
-                    ("start_time", datetime.now().isoformat()),
-                    ("unique_days", 1),
-                    ("last_launch_date", datetime.now().date().isoformat()),
-                    ("night_conversions", 0),
-                    ("adv_total_conversions", 0),
-                    ("adv_doc_conversions", 0),
-                    ("adv_image_conversions", 0),
-                    ("adv_audio_conversions", 0),
-                    ("adv_video_conversions", 0),
-                    ("adv_csv_json_conversions", 0),
-                    ("adv_html_to_pdf", 0),
-                    ("adv_epub_to_pdf", 0),
-                    ("adv_image_to_ico", 0),
-                    ("adv_heic_conversions", 0),
-                    ("adv_video_to_audio", 0),
-                    ("adv_xlsx_to_pdf", 0),
-                    ("adv_pptx_to_pdf", 0),
-                    ("adv_image_types_used", 0),
-                    ("adv_video_types_used", 0),
-                    ("adv_txt_to_pdf", 0),
-                    ("adv_rtf_to_pdf", 0),
-                    ("adv_txt_to_docx", 0),
-                    ("adv_rtf_to_docx", 0),
-                    ("adv_csv_to_json", 0),
-                    ("adv_json_to_csv", 0),
-                    ("adv_xlsx_to_json", 0),
-                    ("adv_xlsx_to_csv", 0),
-                    ("adv_html_to_pdf_flag", 0),
-                    ("adv_pdf_to_html", 0),
-                    ("adv_epub_to_pdf_flag", 0),
-                    ("adv_jpeg_to_png", 0),
-                    ("adv_png_to_jpg", 0),
-                    ("adv_jpg_to_png", 0),
-                    ("adv_webp_to_png", 0),
-                    ("adv_bmp_to_png", 0),
-                    ("adv_tiff_to_png", 0),
-                    ("adv_heic_to_png", 0),
-                    ("adv_gif_to_png", 0),
-                    ("adv_image_to_ico_flag", 0),
-                    ("adv_avi_to_mp4", 0),
-                    ("adv_webm_to_mp4", 0),
-                    ("adv_mkv_to_mp4", 0),
-                    ("adv_mp4_to_mp3", 0),
-                    ("adv_avi_to_mp3", 0),
-                    ("adv_webm_to_mp3", 0),
-                    ("adv_wav_to_mp3", 0),
-                    ("adv_mp3_to_wav", 0),
-                    ("adv_aac_to_mp3", 0),
-                    ("adv_mp3_to_aac", 0),
-                    ("adv_flac_to_mp3", 0),
-                    ("adv_ogg_to_mp3", 0),
-                    # Templates stats
-                    ("tpl_created_total", 0),
-                    ("tpl_applied_total", 0),
-                    ("tpl_edited_total", 0),
-                    ("tpl_exported", 0),
-                    ("tpl_imported", 0),
-                    ("tpl_single_max_applied", 0),
-                    ("tpl_types_session", 0),
-                ]
+                default_stats = _default_stats()
 
                 for key, value in default_stats:
                     cursor.execute(
@@ -2008,80 +1969,7 @@ class QuickAchievementsReset(QDialog):
                 cursor.execute("DELETE FROM daily_stats")
                 cursor.execute("UPDATE used_formats SET used = FALSE")
 
-                default_stats = [
-                    ("total_conversions", 0),
-                    ("images_to_pdf", 0),
-                    ("word_pdf_conversions", 0),
-                    ("pdf_protected", 0),
-                    ("archives_created", 0),
-                    ("previews_used", 0),
-                    ("dark_mode_minutes", 0),
-                    ("ocr_pages", 0),
-                    ("compressed_gb", 0.0),
-                    ("consecutive_success", 0),
-                    ("conversions_today", 0),
-                    ("previews_today", 0),
-                    ("dark_mode_today", 0),
-                    ("start_time", datetime.now().isoformat()),
-                    ("unique_days", 1),
-                    ("last_launch_date", datetime.now().date().isoformat()),
-                    ("night_conversions", 0),
-                    ("adv_total_conversions", 0),
-                    ("adv_doc_conversions", 0),
-                    ("adv_image_conversions", 0),
-                    ("adv_audio_conversions", 0),
-                    ("adv_video_conversions", 0),
-                    ("adv_csv_json_conversions", 0),
-                    ("adv_html_to_pdf", 0),
-                    ("adv_epub_to_pdf", 0),
-                    ("adv_image_to_ico", 0),
-                    ("adv_heic_conversions", 0),
-                    ("adv_video_to_audio", 0),
-                    ("adv_xlsx_to_pdf", 0),
-                    ("adv_pptx_to_pdf", 0),
-                    ("adv_image_types_used", 0),
-                    ("adv_video_types_used", 0),
-                    ("adv_txt_to_pdf", 0),
-                    ("adv_rtf_to_pdf", 0),
-                    ("adv_txt_to_docx", 0),
-                    ("adv_rtf_to_docx", 0),
-                    ("adv_csv_to_json", 0),
-                    ("adv_json_to_csv", 0),
-                    ("adv_xlsx_to_json", 0),
-                    ("adv_xlsx_to_csv", 0),
-                    ("adv_html_to_pdf_flag", 0),
-                    ("adv_pdf_to_html", 0),
-                    ("adv_epub_to_pdf_flag", 0),
-                    ("adv_jpeg_to_png", 0),
-                    ("adv_png_to_jpg", 0),
-                    ("adv_jpg_to_png", 0),
-                    ("adv_webp_to_png", 0),
-                    ("adv_bmp_to_png", 0),
-                    ("adv_tiff_to_png", 0),
-                    ("adv_heic_to_png", 0),
-                    ("adv_gif_to_png", 0),
-                    ("adv_image_to_ico_flag", 0),
-                    ("adv_avi_to_mp4", 0),
-                    ("adv_webm_to_mp4", 0),
-                    ("adv_mkv_to_mp4", 0),
-                    ("adv_mp4_to_mp3", 0),
-                    ("adv_avi_to_mp3", 0),
-                    ("adv_webm_to_mp3", 0),
-                    ("adv_wav_to_mp3", 0),
-                    ("adv_mp3_to_wav", 0),
-                    ("adv_aac_to_mp3", 0),
-                    ("adv_mp3_to_aac", 0),
-                    ("adv_flac_to_mp3", 0),
-                    ("adv_ogg_to_mp3", 0),
-                    # Templates stats
-                    ("tpl_created_total", 0),
-                    ("tpl_applied_total", 0),
-                    ("tpl_edited_total", 0),
-                    ("tpl_exported", 0),
-                    ("tpl_imported", 0),
-                    ("tpl_single_max_applied", 0),
-                    ("tpl_types_session", 0),
-                ]
+                default_stats = _default_stats()
 
                 for key, value in default_stats:
                     cursor.execute(
@@ -2111,89 +1999,28 @@ class QuickAchievementsReset(QDialog):
 
     def reset_advanced_achievements(self):
         """Reset all advanced conversion achievements AND their stats — for real."""
+        try:
+            conn = sqlite3.connect(self.db_path)
+            cursor = conn.cursor()
+            cursor.execute("SELECT id FROM achievements WHERE id LIKE 'adv_%' ORDER BY id")
+            adv_ids = [row[0] for row in cursor.fetchall()]
+            conn.close()
+        except Exception:
+            adv_ids = []
+        adv_stat_keys = list(ADVANCED_STAT_KEYS)
+        count = len(adv_ids)
+
         reply = QMessageBox.warning(
             self,
             self.translator.translate("Confirmation"),
-            self.translator.translate(
-                "Ceci va réinitialiser les 15 succès ⚡ Conversions Avancées\n"
-                "ET toutes leurs statistiques associées.\n\n"
-                "Cette action est irréversible. Continuer ?"
-            ),
+            f"Ceci va réinitialiser les {count} succès ⚡ Conversions Avancées\n"
+            "ET toutes leurs statistiques associées.\n\n"
+            "Cette action est irréversible. Continuer ?",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
         )
         if reply != QMessageBox.Yes:
             return
-
-        adv_ids = [
-            "adv_data_architect",
-            "adv_csv_sorcier",
-            "adv_office_slayer",
-            "adv_web_harvester",
-            "adv_bibliotheque",
-            "adv_icon_forge",
-            "adv_format_nomade",
-            "adv_heic_hunter",
-            "adv_pixel_perfect",
-            "adv_extracteur_pro",
-            "adv_codec_master",
-            "adv_studio_underground",
-            "adv_all_rounder",
-            "adv_la_machine",
-            "adv_collectionneur",
-        ]
-
-        adv_stat_keys = [
-            "adv_total_conversions",
-            "adv_doc_conversions",
-            "adv_image_conversions",
-            "adv_audio_conversions",
-            "adv_video_conversions",
-            "adv_csv_json_conversions",
-            "adv_html_to_pdf",
-            "adv_epub_to_pdf",
-            "adv_image_to_ico",
-            "adv_heic_conversions",
-            "adv_video_to_audio",
-            "adv_xlsx_to_pdf",
-            "adv_pptx_to_pdf",
-            "adv_image_types_used",
-            "adv_video_types_used",
-            "adv_txt_to_pdf",
-            "adv_rtf_to_pdf",
-            "adv_txt_to_docx",
-            "adv_rtf_to_docx",
-            "adv_csv_to_json",
-            "adv_json_to_csv",
-            "adv_xlsx_to_json",
-            "adv_xlsx_to_csv",
-            "adv_html_to_pdf_flag",
-            "adv_pdf_to_html",
-            "adv_epub_to_pdf_flag",
-            "adv_jpeg_to_png",
-            "adv_png_to_jpg",
-            "adv_jpg_to_png",
-            "adv_webp_to_png",
-            "adv_bmp_to_png",
-            "adv_tiff_to_png",
-            "adv_heic_to_png",
-            "adv_gif_to_png",
-            "adv_image_to_ico_flag",
-            "adv_avi_to_mp4",
-            "adv_webm_to_mp4",
-            "adv_mkv_to_mp4",
-            "adv_mov_to_mp4",
-            "adv_mp4_to_mp3",
-            "adv_avi_to_mp3",
-            "adv_webm_to_mp3",
-            "adv_mkv_to_mp3",
-            "adv_wav_to_mp3",
-            "adv_mp3_to_wav",
-            "adv_aac_to_mp3",
-            "adv_mp3_to_aac",
-            "adv_flac_to_mp3",
-            "adv_ogg_to_mp3",
-        ]
 
         try:
             conn = sqlite3.connect(self.db_path)
@@ -2217,9 +2044,8 @@ class QuickAchievementsReset(QDialog):
                 QMessageBox.information(
                     self,
                     self.translator.translate("Succès"),
-                    self.translator.translate(
-                        "✅ 15 succès Conversions Avancées réinitialisés\net toutes leurs statistiques remises à zéro."
-                    ),
+                    f"✅ {count} succès Conversions Avancées réinitialisés\n"
+                    "et toutes leurs statistiques remises à zéro.",
                 )
             if self._is_alive():
                 self.load_unlocked_achievements()

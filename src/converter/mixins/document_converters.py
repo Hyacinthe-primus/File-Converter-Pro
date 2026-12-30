@@ -175,6 +175,18 @@ class DocumentConverters:
             print(f"[markdown->html] {e}")
             return False
 
+    def _html_to_markdown(self, src: str, dst: str) -> bool:
+        """Convert an HTML document or fragment to Markdown text."""
+        try:
+            from converter.html_to_markdown import html_to_markdown
+
+            source = _read_text_file(src)
+            Path(dst).write_text(html_to_markdown(source), encoding="utf-8")
+            return True
+        except Exception as e:
+            print(f"[html->markdown] {e}")
+            return False
+
     def _txt_to_pdf(self, src: str, dst: str) -> bool:
         """Convert plain text to PDF with word wrapping."""
         try:

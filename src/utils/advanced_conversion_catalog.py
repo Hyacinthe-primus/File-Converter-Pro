@@ -16,7 +16,7 @@ from __future__ import annotations
 
 # Each entry: conversion key -> (category_counter, specific_stat, type_flag)
 ADVANCED_CONVERSION_MAP: dict[str, tuple[str, str | None, str]] = {
-    # Documents (21 types)
+    # Documents (23 types)
     "txt_to_pdf": ("adv_doc_conversions", None, "adv_txt_to_pdf"),
     "rtf_to_pdf": ("adv_doc_conversions", None, "adv_rtf_to_pdf"),
     "txt_to_docx": ("adv_doc_conversions", None, "adv_txt_to_docx"),
@@ -28,6 +28,8 @@ ADVANCED_CONVERSION_MAP: dict[str, tuple[str, str | None, str]] = {
     "xlsx_to_csv": ("adv_doc_conversions", None, "adv_xlsx_to_csv"),
     "pptx_to_pdf": ("adv_doc_conversions", "adv_pptx_to_pdf", "adv_pptx_to_pdf_flag"),
     "markdown_to_html": ("adv_doc_conversions", None, "adv_markdown_to_html"),
+    "markdown_to_pdf": ("adv_doc_conversions", None, "adv_markdown_to_pdf"),
+    "markdown_to_docx": ("adv_doc_conversions", None, "adv_markdown_to_docx"),
     "html_to_markdown": ("adv_doc_conversions", None, "adv_html_to_markdown"),
     "html_to_pdf": ("adv_doc_conversions", "adv_html_to_pdf", "adv_html_to_pdf_flag"),
     "pdf_to_html": ("adv_doc_conversions", None, "adv_pdf_to_html"),

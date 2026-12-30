@@ -208,7 +208,7 @@ def test_doc_to_docx_is_rejected_instead_of_copied(tmp_path):
 
 
 @pytest.mark.parametrize("target", ["pdf", "docx", "png"])
-@pytest.mark.parametrize("suffix", [".md", ".csv", ".mp3"])
+@pytest.mark.parametrize("suffix", [".csv", ".mp3"])
 def test_recognized_non_image_formats_without_target_path_are_rejected(
     target, suffix, tmp_path
 ):

@@ -74,19 +74,79 @@ def test_html_to_markdown_fragment_and_entities(tmp_path):
     assert "Tom & Jerry" in text
 
 
+def test_markdown_to_pdf_engine_conversion(tmp_path):
+    from converter.converters import AdvancedConverterEngine
+
+    src = tmp_path / "doc.md"
+    src.write_text(
+        "# Report\n\nSome **bold** text and a list:\n\n- One\n- Two\n\n"
+        "| A | B |\n|---|---|\n| 1 | 2 |\n",
+        encoding="utf-8",
+    )
+
+    result = AdvancedConverterEngine().convert("markdown_to_pdf", str(src), str(tmp_path))
+
+    assert result.success is True
+    assert result.target == str(tmp_path / "doc.pdf")
+    assert result.engine_used == "_markdown_to_pdf"
+    assert (tmp_path / "doc.pdf").stat().st_size > 0
+
+
+def test_markdown_to_docx_engine_conversion(tmp_path):
+    from docx import Document
+
+    from converter.converters import AdvancedConverterEngine
+
+    src = tmp_path / "doc.md"
+    src.write_text(
+        "# Heading\n\nA **bold** and *italic* paragraph with a [link](https://example.com).\n\n"
+        "- One\n- Two\n\n"
+        "```python\nprint(1)\n```\n\n"
+        "| A | B |\n|---|---|\n| 1 | 2 |\n",
+        encoding="utf-8",
+    )
+
+    result = AdvancedConverterEngine().convert("markdown_to_docx", str(src), str(tmp_path))
+
+    assert result.success is True
+    assert result.target == str(tmp_path / "doc.docx")
+    assert result.engine_used == "_markdown_to_docx"
+    document = Document(str(tmp_path / "doc.docx"))
+    texts = [paragraph.text for paragraph in document.paragraphs]
+    assert "Heading" in texts
+    assert any("bold" in text and "italic" in text for text in texts)
+    assert "One" in texts and "Two" in texts
+    assert "print(1)" in texts
+    assert document.tables
+    assert document.tables[0].cell(0, 0).text == "A"
+    assert document.tables[0].cell(1, 1).text == "2"
+
+
 def test_registry_and_ui_expose_html_to_markdown():
     from context_menu.formats import CONVERSION_MAP, LABELS
     from translations import TranslationManager
 
     assert CATEGORY_MAP["html_to_markdown"] == "document"
     assert DISPATCH["html_to_markdown"] == ("_html_to_markdown", "md")
+    assert CATEGORY_MAP["markdown_to_pdf"] == "document"
+    assert DISPATCH["markdown_to_pdf"] == ("_markdown_to_pdf", "pdf")
+    assert CATEGORY_MAP["markdown_to_docx"] == "document"
+    assert DISPATCH["markdown_to_docx"] == ("_markdown_to_docx", "docx")
     assert "html_to_markdown" in CONVERSION_MAP["html"]
     assert "html_to_markdown" in CONVERSION_MAP["htm"]
+    assert "markdown_to_pdf" in CONVERSION_MAP["md"]
+    assert "markdown_to_docx" in CONVERSION_MAP["md"]
+    assert "markdown_to_pdf" in CONVERSION_MAP["markdown"]
+    assert "markdown_to_docx" in CONVERSION_MAP["markdown"]
     assert LABELS["html_to_markdown"] == "HTML → Markdown"
+    assert LABELS["markdown_to_pdf"] == "Markdown → PDF"
+    assert LABELS["markdown_to_docx"] == "Markdown → DOCX"
 
     tm = TranslationManager()
     tm.set_language("en")
     assert tm.translate_operation_type("html_to_markdown") == "HTML → Markdown"
+    assert tm.translate_operation_type("markdown_to_pdf") == "Markdown → PDF"
+    assert tm.translate_operation_type("markdown_to_docx") == "Markdown → DOCX"
 
 
 def test_advanced_dialog_html_section_contains_html_to_markdown(qapp, tmp_path):
@@ -99,6 +159,8 @@ def test_advanced_dialog_html_section_contains_html_to_markdown(qapp, tmp_path):
     try:
         labels = [btn.text() for btn in dlg.findChildren(QPushButton)]
         assert any("HTML → Markdown" in label for label in labels)
+        assert any("Markdown → PDF" in label for label in labels)
+        assert any("Markdown → DOCX" in label for label in labels)
     finally:
         dlg.close()
         dlg.deleteLater()
@@ -108,15 +170,16 @@ def test_advanced_achievement_numbers_follow_catalog(tmp_path):
     system = _make_ach(tmp_path)
     achievements = system.achievements_data["achievements"]
 
-    assert advanced_type_count() == len(ADVANCED_CONVERSION_MAP) == 49
+    assert advanced_type_count() == len(ADVANCED_CONVERSION_MAP) == 51
     assert advanced_type_count("image_to_") == 13
     assert advanced_type_count("video_to_") == 9
+    assert advanced_type_count("markdown_to_") == 3
     assert achievements["adv_format_nomade"]["requirement"]["value"] == 13
     assert achievements["adv_codec_master"]["requirement"]["value"] == 9
-    assert achievements["adv_collectionneur"]["requirement"]["value"] == 49
+    assert achievements["adv_collectionneur"]["requirement"]["value"] == 51
     assert "13 image conversion types" in achievements["adv_format_nomade"]["description"]
     assert "9 video conversion types" in achievements["adv_codec_master"]["description"]
-    assert "49" in achievements["adv_collectionneur"]["description"]
+    assert "51" in achievements["adv_collectionneur"]["description"]
 
     conn = sqlite3.connect(system.db_path)
     try:
@@ -125,8 +188,8 @@ def test_advanced_achievement_numbers_follow_catalog(tmp_path):
         ).fetchone()
     finally:
         conn.close()
-    assert row[0] == 49
-    assert "49" in row[1]
+    assert row[0] == 51
+    assert "51" in row[1]
 
 
 def test_advanced_achievement_counts_update_when_catalog_entry_added(tmp_path, monkeypatch):

@@ -26,6 +26,13 @@ if _ROOT_DIR not in sys.path:
 
 from templates import semantic_keys as sk
 from translations import TranslationManager
+from utils.advanced_conversion_catalog import (
+    ADVANCED_CONVERSION_MAP,
+    ADVANCED_IMAGE_TYPE_FLAGS,
+    ADVANCED_OPENDOCUMENT_TYPE_FLAGS,
+    ADVANCED_STAT_KEYS,
+    ADVANCED_VIDEO_TYPE_FLAGS,
+)
 
 
 class AchievementSystem(QObject):
@@ -93,8 +100,20 @@ class AchievementSystem(QObject):
         """Get resource path compatible dev + PyInstaller."""
         return resource_path(relative_path)
 
+    @classmethod
+    def _advanced_type_count(cls, prefix: str | None = None) -> int:
+        """Count tracked Advanced Conversion types, optionally filtered by key prefix."""
+        return sum(
+            1
+            for key, (_, _, flag) in cls._ADV_TYPE_MAP.items()
+            if flag and (prefix is None or key.startswith(prefix))
+        )
+
     def load_achievements_data(self):
         try:
+            adv_image_types = self._advanced_type_count("image_to_")
+            adv_video_types = self._advanced_type_count("video_to_")
+            adv_all_types = self._advanced_type_count()
             self.achievements_data = {
                 "sound_groups": {
                     "trophy_progression": {
@@ -635,11 +654,11 @@ class AchievementSystem(QObject):
                 "adv_format_nomade": {
                     "id": "adv_format_nomade",
                     "name": "Nomadic Format",
-                    "description": "Have used the 13 image conversion types of Advanced Conversions",
+                    "description": f"Have used the {adv_image_types} image conversion types of Advanced Conversions",
                     "icon": "compass.png",
                     "category": "advanced_conversions",
                     "tier": "advanced",
-                    "requirement": {"type": "adv_image_types_used", "value": 13},
+                    "requirement": {"type": "adv_image_types_used", "value": adv_image_types},
                     "reward_xp": 500,
                     "secret": False,
                     "unlocked": False,
@@ -691,11 +710,11 @@ class AchievementSystem(QObject):
                 "adv_codec_master": {
                     "id": "adv_codec_master",
                     "name": "Codec Master",
-                    "description": "Have used all 9 video conversion types of Advanced Conversions",
+                    "description": f"Have used all {adv_video_types} video conversion types of Advanced Conversions",
                     "icon": "mechanical_raven.png",
                     "category": "advanced_conversions",
                     "tier": "advanced",
-                    "requirement": {"type": "adv_video_types_used", "value": 9},
+                    "requirement": {"type": "adv_video_types_used", "value": adv_video_types},
                     "reward_xp": 500,
                     "secret": False,
                     "unlocked": False,
@@ -747,11 +766,13 @@ class AchievementSystem(QObject):
                 "adv_collectionneur": {
                     "id": "adv_collectionneur",
                     "name": "Ultimate Collector",
-                    "description": "Have used EVERY available conversion type in Advanced Conversions",
+                    "description": (
+                        f"Have used EVERY available conversion type ({adv_all_types}) in Advanced Conversions"
+                    ),
                     "icon": "treasure.png",
                     "category": "advanced_conversions",
                     "tier": "legendary",
-                    "requirement": {"type": "adv_all_types_used", "value": 47},
+                    "requirement": {"type": "adv_all_types_used", "value": adv_all_types},
                     "reward_xp": 2000,
                     "secret": False,
                     "unlocked": False,
@@ -1035,13 +1056,29 @@ class AchievementSystem(QObject):
                 cursor.execute(
                     """
                 UPDATE achievements
-                SET requirement_value = ?,
+                SET name = ?, description = ?
+                WHERE id = ?
+                """,
+                    (
+                        json.dumps(achievement["name"]),
+                        json.dumps(achievement["description"]),
+                        achievement["id"],
+                    ),
+                )
+                cursor.execute(
+                    """
+                UPDATE achievements
+                SET requirement_type  = ?,
+                    requirement_value = ?,
+                    requirement_extra = ?,
                     max_progress      = ?
                 WHERE id       = ?
                   AND unlocked = FALSE
                 """,
                     (
+                        achievement["requirement"]["type"],
                         achievement["requirement"]["value"],
+                        json.dumps(achievement["requirement"].get("extra", {})),
                         achievement["requirement"]["value"],
                         achievement["id"],
                     ),
@@ -1087,46 +1124,6 @@ class AchievementSystem(QObject):
                 "unique_days": 1,
                 "last_launch_date": datetime.now().date().isoformat(),
                 "night_conversions": 0,
-                # Advanced conversions stats
-                "adv_total_conversions": 0,
-                "adv_doc_conversions": 0,
-                "adv_image_conversions": 0,
-                "adv_audio_conversions": 0,
-                "adv_video_conversions": 0,
-                "adv_csv_json_conversions": 0,
-                "adv_html_to_pdf": 0,
-                "adv_epub_to_pdf": 0,
-                "adv_image_to_ico": 0,
-                "adv_heic_conversions": 0,
-                "adv_video_to_audio": 0,
-                "adv_xlsx_to_pdf": 0,
-                "adv_pptx_to_pdf": 0,
-                "adv_image_types_used": 0,
-                "adv_video_types_used": 0,
-                # Per-type image flags (image_to_*)
-                "adv_image_to_png": 0,
-                "adv_image_to_jpeg": 0,
-                "adv_image_to_jpg": 0,
-                "adv_image_to_bmp": 0,
-                "adv_image_to_heic": 0,
-                "adv_image_to_webp": 0,
-                "adv_image_to_tiff": 0,
-                "adv_image_to_psd": 0,
-                "adv_image_to_svg": 0,
-                "adv_image_to_avif": 0,
-                "adv_image_to_j2k": 0,
-                "adv_image_to_dng": 0,
-                "adv_image_to_ico_flag": 0,
-                # Per-type video flags (video_to_*)
-                "adv_video_to_mp4": 0,
-                "adv_video_to_webm": 0,
-                "adv_video_to_mkv": 0,
-                "adv_video_to_mov": 0,
-                "adv_video_to_avi": 0,
-                "adv_video_to_mp3": 0,
-                "adv_video_to_wav": 0,
-                "adv_video_to_aac": 0,
-                "adv_video_to_flac": 0,
                 # Templates stats
                 "tpl_created_total": 0,
                 "tpl_applied_total": 0,
@@ -1136,6 +1133,8 @@ class AchievementSystem(QObject):
                 "tpl_single_max_applied": 0,
                 "tpl_types_session": 0,
             }
+            for key in ADVANCED_STAT_KEYS:
+                default_stats[key] = 0
 
             for key, default_value in default_stats.items():
                 if key not in self.stats:
@@ -1879,98 +1878,11 @@ class AchievementSystem(QObject):
         if pages_count >= 500:
             self.check_achievement("eternal_librarian")
 
-    # Advanced conversions tracking
-    _ADV_TYPE_MAP = {
-        # Documents (14 types)
-        "txt_to_pdf": ("adv_doc_conversions", None, "adv_txt_to_pdf"),
-        "rtf_to_pdf": ("adv_doc_conversions", None, "adv_rtf_to_pdf"),
-        "txt_to_docx": ("adv_doc_conversions", None, "adv_txt_to_docx"),
-        "rtf_to_docx": ("adv_doc_conversions", None, "adv_rtf_to_docx"),
-        "csv_to_json": ("adv_doc_conversions", "adv_csv_json_conversions", "adv_csv_to_json"),
-        "json_to_csv": ("adv_doc_conversions", "adv_csv_json_conversions", "adv_json_to_csv"),
-        "xlsx_to_pdf": ("adv_doc_conversions", "adv_xlsx_to_pdf", "adv_xlsx_to_pdf_flag"),
-        "xlsx_to_json": ("adv_doc_conversions", None, "adv_xlsx_to_json"),
-        "xlsx_to_csv": ("adv_doc_conversions", None, "adv_xlsx_to_csv"),
-        "pptx_to_pdf": ("adv_doc_conversions", "adv_pptx_to_pdf", "adv_pptx_to_pdf_flag"),
-        "markdown_to_html": ("adv_doc_conversions", None, None),
-        "html_to_pdf": ("adv_doc_conversions", "adv_html_to_pdf", "adv_html_to_pdf_flag"),
-        "pdf_to_html": ("adv_doc_conversions", None, "adv_pdf_to_html"),
-        "epub_to_pdf": ("adv_doc_conversions", "adv_epub_to_pdf", "adv_epub_to_pdf_flag"),
-        "odt_to_docx": ("adv_doc_conversions", None, "adv_odt_to_docx"),
-        "ods_to_xlsx": ("adv_doc_conversions", None, "adv_ods_to_xlsx"),
-        "odp_to_pptx": ("adv_doc_conversions", None, "adv_odp_to_pptx"),
-        "odt_to_pdf": ("adv_doc_conversions", None, "adv_odt_to_pdf"),
-        "ods_to_pdf": ("adv_doc_conversions", None, "adv_ods_to_pdf"),
-        "odp_to_pdf": ("adv_doc_conversions", None, "adv_odp_to_pdf"),
-        # Images (13 types unified image_to_* keys matching CATEGORY_MAP)
-        "image_to_png": ("adv_image_conversions", None, "adv_image_to_png"),
-        "image_to_jpeg": ("adv_image_conversions", None, "adv_image_to_jpeg"),
-        "image_to_jpg": ("adv_image_conversions", None, "adv_image_to_jpg"),
-        "image_to_bmp": ("adv_image_conversions", None, "adv_image_to_bmp"),
-        "image_to_heic": ("adv_image_conversions", "adv_heic_conversions", "adv_image_to_heic"),
-        "image_to_webp": ("adv_image_conversions", None, "adv_image_to_webp"),
-        "image_to_tiff": ("adv_image_conversions", None, "adv_image_to_tiff"),
-        "image_to_psd": ("adv_image_conversions", None, "adv_image_to_psd"),
-        "image_to_svg": ("adv_image_conversions", None, "adv_image_to_svg"),
-        "image_to_avif": ("adv_image_conversions", None, "adv_image_to_avif"),
-        "image_to_j2k": ("adv_image_conversions", None, "adv_image_to_j2k"),
-        "image_to_dng": ("adv_image_conversions", None, "adv_image_to_dng"),
-        "image_to_ico": ("adv_image_conversions", "adv_image_to_ico", "adv_image_to_ico_flag"),
-        # Video (9 types video_to_* keys matching CATEGORY_MAP)
-        "video_to_mp4": ("adv_video_conversions", None, "adv_video_to_mp4"),
-        "video_to_webm": ("adv_video_conversions", None, "adv_video_to_webm"),
-        "video_to_mkv": ("adv_video_conversions", None, "adv_video_to_mkv"),
-        "video_to_mov": ("adv_video_conversions", None, "adv_video_to_mov"),
-        "video_to_avi": ("adv_video_conversions", None, "adv_video_to_avi"),
-        "video_to_mp3": ("adv_audio_conversions", "adv_video_to_audio", "adv_video_to_mp3"),
-        "video_to_wav": ("adv_audio_conversions", "adv_video_to_audio", "adv_video_to_wav"),
-        "video_to_aac": ("adv_audio_conversions", "adv_video_to_audio", "adv_video_to_aac"),
-        "video_to_flac": ("adv_audio_conversions", "adv_video_to_audio", "adv_video_to_flac"),
-        # Audio (6 types)
-        "wav_to_mp3": ("adv_audio_conversions", None, "adv_wav_to_mp3"),
-        "mp3_to_wav": ("adv_audio_conversions", None, "adv_mp3_to_wav"),
-        "acc_to_mp3": ("adv_audio_conversions", None, "adv_aac_to_mp3"),
-        "mp3_to_acc": ("adv_audio_conversions", None, "adv_mp3_to_aac"),
-        "flac_to_mp3": ("adv_audio_conversions", None, "adv_flac_to_mp3"),
-        "ogg_to_mp3": ("adv_audio_conversions", None, "adv_ogg_to_mp3"),
-    }
-
-    # 13 image type flags — one per image_to_* conversion type
-    _ADV_IMG_TYPE_FLAGS = [
-        "adv_image_to_png",
-        "adv_image_to_jpeg",
-        "adv_image_to_jpg",
-        "adv_image_to_bmp",
-        "adv_image_to_heic",
-        "adv_image_to_webp",
-        "adv_image_to_tiff",
-        "adv_image_to_psd",
-        "adv_image_to_svg",
-        "adv_image_to_avif",
-        "adv_image_to_j2k",
-        "adv_image_to_dng",
-        "adv_image_to_ico_flag",
-    ]
-    # 9 video type flags — video_to_mp4/webm/mkv/mov/avi + video_to_mp3/wav/aac/flac
-    _ADV_VID_TYPE_FLAGS = [
-        "adv_video_to_mp4",
-        "adv_video_to_webm",
-        "adv_video_to_mkv",
-        "adv_video_to_mov",
-        "adv_video_to_avi",
-        "adv_video_to_mp3",
-        "adv_video_to_wav",
-        "adv_video_to_aac",
-        "adv_video_to_flac",
-    ]
-    _ADV_OPENDOCUMENT_TYPE_FLAGS = [
-        "adv_odt_to_docx",
-        "adv_ods_to_xlsx",
-        "adv_odp_to_pptx",
-        "adv_odt_to_pdf",
-        "adv_ods_to_pdf",
-        "adv_odp_to_pdf",
-    ]
+    # Advanced conversions tracking (shared single source of truth)
+    _ADV_TYPE_MAP = ADVANCED_CONVERSION_MAP
+    _ADV_IMG_TYPE_FLAGS = list(ADVANCED_IMAGE_TYPE_FLAGS)
+    _ADV_VID_TYPE_FLAGS = list(ADVANCED_VIDEO_TYPE_FLAGS)
+    _ADV_OPENDOCUMENT_TYPE_FLAGS = list(ADVANCED_OPENDOCUMENT_TYPE_FLAGS)
 
     _TPL_CATEGORIES = {
         sk.PDF_TO_WORD,
@@ -2171,25 +2083,9 @@ class AchievementSystem(QObject):
 
         self.check_achievement("absolute_perfection")
 
-        adv_ids = [
-            "adv_data_architect",
-            "adv_csv_sorcier",
-            "adv_office_slayer",
-            "adv_web_harvester",
-            "adv_bibliotheque",
-            "adv_icon_forge",
-            "adv_format_nomade",
-            "adv_heic_hunter",
-            "adv_pixel_perfect",
-            "adv_extracteur_pro",
-            "adv_codec_master",
-            "adv_studio_underground",
-            "adv_all_rounder",
-            "adv_la_machine",
-            "adv_collectionneur",
-        ]
-        for ach_id in adv_ids:
-            self.check_achievement(ach_id)
+        for ach_id, achievement in self.achievements_data["achievements"].items():
+            if achievement["requirement"]["type"].startswith("adv_"):
+                self.check_achievement(ach_id)
 
     def record_format_usage(self, format_type):
         try:
